@@ -43,6 +43,14 @@ PanelKit.exe --no-tx --image C:\path\to\image.png --duration 10
 
 # TX916 only, brightness 60
 PanelKit.exe --no-fx --brightness 60 --duration 5
+
+# daemon (runs until Ctrl+C)
+PanelKit.exe
+
+# install as Windows service (admin)
+PanelKit.exe --install-service
+# uninstall
+PanelKit.exe --uninstall-service
 ```
 
 Options: `--tx-port`, `--no-tx`, `--no-fx`, `--fps`, `--brightness`, `--duration` (0 = run until Ctrl+C), `--image`.
