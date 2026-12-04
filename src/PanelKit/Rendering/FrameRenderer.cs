@@ -5,7 +5,7 @@ namespace PanelKit.Rendering;
 
 public static class FrameRenderer
 {
-    public static byte[] Render(int width, int height, string title = "PANELKIT", int rotationDeg = 0, SKBitmap? background = null)
+    public static byte[] Render(int width, int height, string title = "PANELKIT", int rotationDeg = 0, SKBitmap? background = null, string? sensorText = null)
     {
         var info = new SKImageInfo(width, height, SKColorType.Bgra8888, SKAlphaType.Premul);
         using var bmp = new SKBitmap(info);
@@ -46,6 +46,18 @@ public static class FrameRenderer
             p2.Color = SKColors.White;
             using (var f = new SKFont(SKTypeface.Default, Math.Max(16, width / 32)))
                 c.DrawText(DateTime.Now.ToString("HH:mm:ss"), 24, Math.Max(120, height / 2), SKTextAlign.Left, f, p2);
+
+            if (!string.IsNullOrEmpty(sensorText))
+            {
+                p2.Color = new SKColor(100, 255, 100);
+                int y = Math.Max(160, height / 2 + 40);
+                foreach (var line in sensorText.Split('\n'))
+                {
+                    using var f = new SKFont(SKTypeface.Default, Math.Max(14, width / 40));
+                    c.DrawText(line, 24, y, SKTextAlign.Left, f, p2);
+                    y += Math.Max(20, width / 30);
+                }
+            }
         }
         using var img = SKImage.FromBitmap(bmp);
         using var data = img.Encode(SKEncodedImageFormat.Jpeg, 80);

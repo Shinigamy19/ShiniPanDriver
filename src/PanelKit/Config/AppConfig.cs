@@ -1,0 +1,43 @@
+using System;
+using System.Collections.Generic;
+using System.IO;
+using System.Text.Json;
+using System.Text.Json.Serialization;
+
+namespace PanelKit.Config;
+
+public class PanelSettings
+{
+    [JsonPropertyName("enabled")] public bool Enabled { get; set; } = true;
+    [JsonPropertyName("port")] public string? Port { get; set; } // COM port for TX (DLS)
+    [JsonPropertyName("brightness")] public int Brightness { get; set; } = 80;
+    [JsonPropertyName("fps")] public int Fps { get; set; } = 2;
+    [JsonPropertyName("rotation")] public int Rotation { get; set; } = 0;
+    [JsonPropertyName("mode")] public string Mode { get; set; } = "image"; // image | clock | sensors | combined
+    [JsonPropertyName("image")] public string? Image { get; set; }
+    [JsonPropertyName("imageFolder")] public string? ImageFolder { get; set; }
+    [JsonPropertyName("imageFit")] public string Fit { get; set; } = "contain"; // cover | contain
+    [JsonPropertyName("slideshowSeconds")] public int SlideshowSeconds { get; set; } = 0;
+}
+
+public class AppConfig
+{
+    [JsonPropertyName("tx")] public PanelSettings Tx { get; set; } = new() { Port = "COM8", Rotation = 0 };
+    [JsonPropertyName("fx")] public PanelSettings Fx { get; set; } = new() { Rotation = 180 };
+    [JsonPropertyName("duration")] public int Duration { get; set; } = 0;
+
+    public static AppConfig Load(string path)
+    {
+        if (!File.Exists(path)) return new AppConfig();
+        var json = File.ReadAllText(path);
+        return JsonSerializer.Deserialize<AppConfig>(json, new JsonSerializerOptions { PropertyNameCaseInsensitive = true }) ?? new AppConfig();
+    }
+
+    public void Save(string path)
+    {
+        var json = JsonSerializer.Serialize(this, new JsonSerializerOptions { WriteIndented = true });
+        File.WriteAllText(path, json);
+    }
+
+    public static string DefaultPath => Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "panelkit.json");
+}
