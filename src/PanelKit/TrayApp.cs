@@ -37,22 +37,24 @@ public class TrayApp : ApplicationContext
 
         _menu.Items.AddRange(new ToolStripItem[] { startItem, stopItem, new ToolStripSeparator(), configItem, new ToolStripSeparator(), exitItem });
 
+        // Load icon from embedded resource or exe
+        Icon? appIcon = null;
+        try
+        {
+            var exe = System.Diagnostics.Process.GetCurrentProcess().MainModule?.FileName;
+            if (exe != null) appIcon = Icon.ExtractAssociatedIcon(exe);
+        }
+        catch { }
+        if (appIcon == null) appIcon = SystemIcons.Application;
+
         _tray = new NotifyIcon
         {
-            Icon = SystemIcons.Application,
+            Icon = appIcon,
             Text = "PanelKit - LCD Controller",
             ContextMenuStrip = _menu,
             Visible = true,
         };
         _tray.DoubleClick += (_, _) => { if (_running) Stop(); else Start(); };
-
-        // Try to use the embedded icon from the exe
-        try
-        {
-            var exe = System.Diagnostics.Process.GetCurrentProcess().MainModule?.FileName;
-            if (exe != null) _tray.Icon = Icon.ExtractAssociatedIcon(exe);
-        }
-        catch { }
 
         UpdateMenu();
     }
