@@ -1,0 +1,38 @@
+# panelkit — unified LCD controller (prototype)
+
+Objective: replace the heavy vendor stacks (Vmax.exe + ID-COOLING SPACE) with one lightweight process that drives both internal USB LCD panels (VMAX TX916 1920×462 + ID-COOLING FX360 LCD 240×240) with a single renderer, one JPEG encode, capped FPS, non-blocking device writes.
+Branch: master (no remote; local-only prototype)
+Delivery strategy: ask-on-risk
+Test runner: dotnet test (xUnit) + manual hardware verification via elevated probes
+
+## Specs
+
+- S1: Single process hosts both panel backends; no vendor GUI/service required to keep either panel alive.
+- S2: TX916 backend reuses the proven DLS write path (Vmax.Helper.DLSDevice via reflection): InitializeSerialPort → SaveLogoAsync(JPEG) → SwitchLogoAsync(slot) per frame; panel shows the pushed frame while the process runs.
+- S3: FX360 backend speaks the verified HID protocol: 32-byte header `43 52 54 00 00 44 52 41 00 00 LL LL(BE) B1 00×19` + baseline JPEG (4:2:0), sent in 1024-byte chunks prefixed with report id 0x00, paced ~2.5–3 ms; `DIS` at session start; `LIG`+byte for brightness.
+- S4: One renderer produces a frame; one JPEG encode; the same bytes are pushed to both backends (FX360 resized to 240×240).
+- S5: Capped frame rate (configurable, default 15 fps TX916 / 10 fps FX360) and non-blocking device writes (background send queues; never block the render loop).
+- S6: Keep-alive: TX916 re-pushes within 1.5 s (DLS per-frame already satisfies this); FX360 `DIS`/stream loop keeps the last frame.
+- S7: Brightness control for both panels (DLS: cmd 0x03 if available; FX360: `LIG`).
+- S8: Clean shutdown sends close (TX916: CloseSerialPort; FX360: `DIS`) and restores nothing (panel reverts to vendor animation on its own).
+- S9: No contamination of Rea-Projects; all work under `panelkit/`.
+
+## Tasks
+
+- T1 | S1,S9 | inline | scaffold repo: .gitignore, src/, tests/, Cargo/dotnet project; commit skeleton
+- T2 | S2 | inline | DLS backend wrapper (reflection): open, SaveLogoAsync, SwitchLogoAsync, close
+- T3 | S3 | inline | FX360 HID backend: enumerate VID 0x2000/PID 0x3000, frame builder, chunked send, pacing
+- T4 | S4,S5 | inline | single renderer + JPEG encode + dual push loop with capped FPS
+- T5 | S7 | inline | brightness commands for both
+- T6 | S1 | inline | config + CLI (start/stop, fps, brightness, image)
+- T7 | all | inline | manual hardware verification: both panels show the rendered frame; commit
+- T8 | all | inline | README + protocol notes
+
+## Log
+
+- L1: "Fix PC freezes/USB-port dropouts caused by two internal USB LCD panels (ID-COOLING FX360 LCD + X-Micro Invictus Pro 9 / VMAX), then build a prototype unified custom controller for both — in a separate folder and new repo."
+- 2026-12-03: NVIDIA stutter fixed and verified (FrameViewKM disabled, FvKMDSvc removed, NVSPCAPS=0); 0 new kernel events.
+- 2026-12-03: Panel identity settled — VMAX TX916 = VID 0x33C3/PID 0xF101, CDC COM8, 1920×462; FX360 = VID 0x2000/PID 0x3000, HID, 240×240.
+- 2026-12-03: DLS (Vmax.Helper.DLSDevice) confirmed as the TX916 write path: SaveLogoAsync 42KB JPEG in ~540ms + SwitchLogoAsync(slot) shows the frame. Hongtai 55AA@2Mbaud does NOT respond on this PID (wrong family).
+- 2026-12-03: FX360 protocol confirmed via fx_lcd_software (w1n-ror): 32-byte CRT/DRA header + baseline JPEG, 1024-byte chunks, report id 0x00.
+- 2026-12-03: Created ODD feature doc + repo skeleton. Stack: C#/.NET 10 (DLS reuse + P/Invoke HID).

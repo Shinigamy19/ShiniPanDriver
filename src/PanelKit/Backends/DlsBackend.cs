@@ -1,0 +1,183 @@
+using System;
+using System.IO;
+using System.Reflection;
+using System.Threading;
+using System.Threading.Tasks;
+using SkiaSharp;
+
+namespace PanelKit.Backends;
+
+/// <summary>
+/// TX916 / VMAX panel backend. Reuses the proven DLS write path
+/// (Vmax.Helper.DLSDevice) via reflection so we don't reimplement its
+/// (obfuscated) wire protocol. Requires Vmax.exe + its dependencies in
+/// <paramref name="vmaxBinDir"/>.
+/// </summary>
+public sealed class DlsBackend : IPanelBackend
+{
+    private readonly string _vmaxBinDir;
+    private readonly string _port;
+    private Assembly? _asm;
+    private Type? _type;
+    private object? _dev;
+    private Thread? _worker;
+    private readonly System.Collections.Concurrent.ConcurrentQueue<byte[]> _queue = new();
+    private volatile bool _running;
+    private bool _switched;
+    private int _width = 462;
+    private int _height = 1920;
+
+    public string Name => "TX916/DLS";
+    public int Width => _width;
+    public int Height => _height;
+    public int RotationDegrees => 0;
+
+    public DlsBackend(string vmaxBinDir, string port = "COM8")
+    {
+        _vmaxBinDir = vmaxBinDir;
+        _port = port;
+    }
+
+    public bool Open()
+    {
+        try
+        {
+            Environment.CurrentDirectory = _vmaxBinDir;
+            AppDomain.CurrentDomain.AssemblyResolve += Resolve;
+            _asm = Assembly.LoadFrom(Path.Combine(_vmaxBinDir, "Vmax.exe"));
+            _type = _asm.GetType("Vmax.Helper.DLSDevice", throwOnError: true)!;
+            _dev = Activator.CreateInstance(_type)!;
+
+            if (!InvokeBool("InitializeSerialPort", _port))
+            {
+                Console.WriteLine("[DLS] InitializeSerialPort failed");
+                return false;
+            }
+            Invoke("SNID");
+            var w = GetField("width");
+            var h = GetField("height");
+            if (w is int wi && h is int hi && wi > 0 && hi > 0)
+            {
+                _width = wi;
+                _height = hi;
+            }
+            Console.WriteLine($"[DLS] SN={GetField("SN")} geom={_width}x{_height}");
+
+            Invoke("InitializeBuffers", _width, _height);
+
+            _running = true;
+            _worker = new Thread(WorkerLoop) { IsBackground = true, Name = "DlsSend" };
+            _worker.Start();
+            return true;
+        }
+        catch (Exception ex)
+        {
+            Console.WriteLine("[DLS] Open failed: " + ex.Message);
+            return false;
+        }
+    }
+
+    private Assembly? Resolve(object? s, ResolveEventArgs e)
+    {
+        try
+        {
+            var n = new AssemblyName(e.Name).Name;
+            foreach (var ext in new[] { ".dll", ".exe" })
+            {
+                var p = Path.Combine(_vmaxBinDir, n + ext);
+                if (File.Exists(p)) return Assembly.LoadFrom(p);
+            }
+        }
+        catch { }
+        return null;
+    }
+
+    private object? Invoke(string name, params object[] args)
+    {
+        var flags = BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Instance;
+        MethodInfo? m = null;
+        foreach (var cand in _type!.GetMethods(flags))
+        {
+            if (cand.Name != name) continue;
+            if (cand.GetParameters().Length != args.Length) continue;
+            m = cand; break;
+        }
+        if (m == null) { Console.WriteLine($"[DLS] no method {name}"); return null; }
+        try
+        {
+            var r = m.Invoke(_dev, args);
+            if (r is Task t)
+            {
+                if (!t.Wait(60000)) { Console.WriteLine($"[DLS] timeout {name}"); return null; }
+                var tr = t.GetType();
+                if (tr.IsGenericType)
+                {
+                    var res = tr.GetProperty("Result");
+                    if (res != null) return res.GetValue(t);
+                }
+                return "done";
+            }
+            return r;
+        }
+        catch (Exception ex)
+        {
+            var e = ex is TargetInvocationException && ex.InnerException != null ? ex.InnerException : ex;
+            Console.WriteLine($"[DLS] {name} -> {e.GetType().Name}: {e.Message}");
+            return null;
+        }
+    }
+
+    private bool InvokeBool(string name, params object[] args)
+    {
+        var r = Invoke(name, args);
+        return r is bool b && b;
+    }
+
+    private object? GetField(string name)
+    {
+        var f = _type!.GetField(name, BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Instance);
+        return f == null ? null : f.GetValue(_dev);
+    }
+
+    public void PushFrame(byte[] jpeg)
+    {
+        // keep only latest
+        while (_queue.Count > 0) _queue.TryDequeue(out _);
+        _queue.Enqueue(jpeg);
+    }
+
+    private void WorkerLoop()
+    {
+        while (_running)
+        {
+            if (_queue.TryDequeue(out var jpeg))
+            {
+                try
+                {
+                    var ok = Invoke("SaveLogoAsync", (object)jpeg);
+                    if (ok is bool b && b && !_switched)
+                    {
+                        Invoke("SwitchLogoAsync", true);
+                        _switched = true;
+                    }
+                }
+                catch (Exception ex) { Console.WriteLine("[DLS] send err: " + ex.Message); }
+            }
+            else Thread.Sleep(5);
+        }
+    }
+
+    public void SetBrightness(int level)
+    {
+        // DLS has no brightness cmd in the reflected surface; best-effort no-op
+    }
+
+    public void Close()
+    {
+        _running = false;
+        try { _worker?.Join(2000); } catch { }
+        try { Invoke("CloseSerialPort"); } catch { }
+    }
+
+    public void Dispose() => Close();
+}
