@@ -49,3 +49,6 @@ Test runner: dotnet test (xUnit) + manual hardware verification via elevated pro
 - 2026-12-04: Personalization: config file (panelkit.json), sensor reader (LibreHardwareMonitor), modes (image/sensors/combined/clock), slideshow, 180° rotation. Commits 2c5fb49, 94511c3, 0892876.
 - 2026-12-04: DLS capture attempts documented (ETW, USBPcap, PsExec, com0com, ILSpy, REA). Commit b48616a.
 - 2026-12-04: Application icon + Desktop shortcut. Commit 2751d40.
+- 2026-12-04: Animated GIF support (GifPlayer). Commit 5f1b246.
+- 2026-12-04: Video/MP4 support via FFmpeg. Commit dd795da.
+- 2026-12-04: WinExe tray app (NotifyIcon) with Start/Stop/Config/Exit. Commits 412250d, bde6a71.
