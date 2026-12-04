@@ -76,10 +76,19 @@ internal static class Program
         }
 
         SKBitmap? background = null;
+        GifPlayer? gifPlayer = null;
         if (cfg.Tx.Image != null && File.Exists(cfg.Tx.Image))
         {
-            background = SKBitmap.Decode(cfg.Tx.Image);
-            Console.WriteLine($"[main] loaded image {cfg.Tx.Image} ({background?.Width}x{background?.Height})");
+            if (cfg.Tx.Image.EndsWith(".gif", StringComparison.OrdinalIgnoreCase))
+            {
+                gifPlayer = new GifPlayer(cfg.Tx.Image);
+                Console.WriteLine($"[main] loaded GIF {cfg.Tx.Image} ({gifPlayer.Width}x{gifPlayer.Height}, {gifPlayer.FrameCount} frames)");
+            }
+            else
+            {
+                background = SKBitmap.Decode(cfg.Tx.Image);
+                Console.WriteLine($"[main] loaded image {cfg.Tx.Image} ({background?.Width}x{background?.Height})");
+            }
         }
 
         var backends = new System.Collections.Generic.List<IPanelBackend>();
@@ -124,7 +133,12 @@ internal static class Program
 
             // slideshow
             SKBitmap? frameBg = background;
-            if (slideshowFiles != null && slideshowFiles.Length > 0 && cfg.Tx.SlideshowSeconds > 0)
+            if (gifPlayer != null)
+            {
+                frameBg?.Dispose();
+                frameBg = gifPlayer.GetCurrentFrame();
+            }
+            else if (slideshowFiles != null && slideshowFiles.Length > 0 && cfg.Tx.SlideshowSeconds > 0)
             {
                 int idx = (frameNo / (effectiveFps * cfg.Tx.SlideshowSeconds)) % slideshowFiles.Length;
                 if (idx != slideshowIdx) { slideshowIdx = idx; frameBg?.Dispose(); frameBg = SKBitmap.Decode(slideshowFiles[idx]); }
@@ -164,6 +178,7 @@ internal static class Program
         foreach (var b in backends) { try { b.Close(); } catch { } b.Dispose(); }
         sensors?.Dispose();
         background?.Dispose();
+        gifPlayer?.Dispose();
         Console.WriteLine("[main] done.");
     }
 
