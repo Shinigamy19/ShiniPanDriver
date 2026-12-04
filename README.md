@@ -34,8 +34,10 @@ dotnet build
 
 ## Run
 
+PanelKit is a **tray application** (no console window). Double-click to start; right-click the tray icon for Start/Stop/Config/Exit.
+
 ```sh
-# run 8 s at 2 fps, both panels
+# run 8 s at 2 fps, both panels (CLI mode)
 PanelKit.exe --duration 8 --fps 2
 
 # only the FX360, with a custom image
