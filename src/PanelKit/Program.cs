@@ -135,6 +135,7 @@ internal static class Program
             // sensor snapshot
             SensorSnapshot? snap = null;
             if (sensors != null) snap = sensors.Read();
+            // sensor data rendered on panel via sensorText below
 
             foreach (var b in backends)
             {

@@ -55,8 +55,13 @@ public class SensorReader : IDisposable
                 {
                     foreach (var s in hw.Sensors)
                     {
-                        if (s.SensorType == SensorType.Temperature && s.Name.Contains("Package")) snap.CpuTemp = s.Value ?? 0;
-                        if (s.SensorType == SensorType.Load && s.Name == "CPU Total") snap.CpuLoad = s.Value ?? 0;
+                        if (s.SensorType == SensorType.Temperature)
+                        {
+                            if (snap.CpuTemp <= 0 || s.Name.Contains("Package") || s.Name.Contains("Tctl") || s.Name.Contains("Tdie"))
+                                snap.CpuTemp = s.Value ?? snap.CpuTemp;
+                        }
+                        if (s.SensorType == SensorType.Load && (s.Name == "CPU Total" || s.Name.Contains("Total")))
+                            snap.CpuLoad = s.Value ?? snap.CpuLoad;
                     }
                 }
                 if (hw.HardwareType == HardwareType.GpuNvidia || hw.HardwareType == HardwareType.GpuAmd || hw.HardwareType == HardwareType.GpuIntel)
