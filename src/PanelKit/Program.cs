@@ -77,17 +77,45 @@ internal static class Program
 
         SKBitmap? background = null;
         GifPlayer? gifPlayer = null;
-        if (cfg.Tx.Image != null && File.Exists(cfg.Tx.Image))
+        var imgPath = cfg.Tx.Image ?? cfg.Fx.Image;
+        if (imgPath != null && File.Exists(imgPath))
         {
-            if (cfg.Tx.Image.EndsWith(".gif", StringComparison.OrdinalIgnoreCase))
+            var ext = Path.GetExtension(imgPath).ToLowerInvariant();
+            if (ext == ".gif")
             {
-                gifPlayer = new GifPlayer(cfg.Tx.Image);
-                Console.WriteLine($"[main] loaded GIF {cfg.Tx.Image} ({gifPlayer.Width}x{gifPlayer.Height}, {gifPlayer.FrameCount} frames)");
+                gifPlayer = new GifPlayer(imgPath);
+                Console.WriteLine($"[main] loaded GIF {imgPath} ({gifPlayer.Width}x{gifPlayer.Height}, {gifPlayer.FrameCount} frames)");
+            }
+            else if (ext == ".mp4" || ext == ".avi" || ext == ".mkv" || ext == ".mov" || ext == ".webm")
+            {
+                // Convert video to GIF via FFmpeg, then load as GifPlayer
+                var gifPath = Path.Combine(Path.GetTempPath(), "panelkit_video.gif");
+                Console.WriteLine($"[main] converting video to GIF via FFmpeg...");
+                var psi = new System.Diagnostics.ProcessStartInfo("ffmpeg", $"-y -i \"{imgPath}\" -vf \"fps=10,scale=240:240:flags=lanczos\" -loop 0 \"{gifPath}\"")
+                {
+                    UseShellExecute = false,
+                    CreateNoWindow = true,
+                    RedirectStandardError = true,
+                };
+                using (var proc = System.Diagnostics.Process.Start(psi))
+                {
+                    proc?.WaitForExit(60000);
+                }
+                if (File.Exists(gifPath))
+                {
+                    gifPlayer = new GifPlayer(gifPath);
+                    Console.WriteLine($"[main] loaded video as GIF ({gifPlayer.Width}x{gifPlayer.Height}, {gifPlayer.FrameCount} frames)");
+                }
+                else
+                {
+                    Console.WriteLine("[main] FFmpeg conversion failed");
+                    background = SKBitmap.Decode(imgPath); // fallback
+                }
             }
             else
             {
-                background = SKBitmap.Decode(cfg.Tx.Image);
-                Console.WriteLine($"[main] loaded image {cfg.Tx.Image} ({background?.Width}x{background?.Height})");
+                background = SKBitmap.Decode(imgPath);
+                Console.WriteLine($"[main] loaded image {imgPath} ({background?.Width}x{background?.Height})");
             }
         }
 
