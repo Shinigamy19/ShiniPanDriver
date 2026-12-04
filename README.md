@@ -67,6 +67,8 @@ PanelKit reads `panelkit.json` from the working directory (or `--config path`). 
 
 Modes: `image` (static background + clock), `sensors` (CPU/GPU temp, load, RAM), `combined` (image + sensors overlay), `clock` (clock only).
 
+Supported media: static images (PNG/JPG/BMP), animated GIFs, and video (MP4/AVI/MKV/MOV/WEBM via FFmpeg conversion to GIF).
+
 Slideshow: set `imageFolder` + `slideshowSeconds` to cycle images.
 
 CLI args override config file values.
