@@ -31,6 +31,7 @@ internal static class Program
                 case "--image": imagePath = args[++i]; break;
                 case "--help":
                     Console.WriteLine("panelkit [--tx-port COM8] [--no-tx] [--no-fx] [--fps 2] [--brightness 80] [--duration 0] [--image path]");
+                    Console.WriteLine("  --duration 0 (default) runs until Ctrl+C (daemon-style).");
                     return;
             }
         }
