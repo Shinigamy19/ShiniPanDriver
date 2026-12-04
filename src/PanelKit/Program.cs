@@ -1,5 +1,6 @@
 ﻿using System;
 using System.Threading;
+using SkiaSharp;
 using PanelKit.Backends;
 using PanelKit.Rendering;
 
@@ -15,6 +16,7 @@ internal static class Program
         int fps = 2;
         int brightness = 80;
         int durationSec = 0; // 0 = run until Ctrl+C
+        string? imagePath = null;
 
         for (int i = 0; i < args.Length; i++)
         {
@@ -26,10 +28,18 @@ internal static class Program
                 case "--fps": fps = int.Parse(args[++i]); break;
                 case "--brightness": brightness = int.Parse(args[++i]); break;
                 case "--duration": durationSec = int.Parse(args[++i]); break;
+                case "--image": imagePath = args[++i]; break;
                 case "--help":
-                    Console.WriteLine("panelkit [--tx-port COM8] [--no-tx] [--no-fx] [--fps 2] [--brightness 80] [--duration 0]");
+                    Console.WriteLine("panelkit [--tx-port COM8] [--no-tx] [--no-fx] [--fps 2] [--brightness 80] [--duration 0] [--image path]");
                     return;
             }
+        }
+
+        SKBitmap? background = null;
+        if (imagePath != null && File.Exists(imagePath))
+        {
+            background = SKBitmap.Decode(imagePath);
+            Console.WriteLine($"[main] loaded image {imagePath} ({background?.Width}x{background?.Height})");
         }
 
         var backends = new System.Collections.Generic.List<IPanelBackend>();
@@ -50,6 +60,7 @@ internal static class Program
         if (backends.Count == 0)
         {
             Console.WriteLine("[main] no backends opened; exiting");
+            background?.Dispose();
             return;
         }
 
@@ -70,7 +81,7 @@ internal static class Program
             {
                 try
                 {
-                    var jpeg = FrameRenderer.Render(b.Width, b.Height, title, b.RotationDegrees);
+                    var jpeg = FrameRenderer.Render(b.Width, b.Height, title, b.RotationDegrees, background);
                     b.PushFrame(jpeg);
                 }
                 catch (Exception ex) { Console.WriteLine($"[main] render/push err ({b.Name}): {ex.Message}"); }
@@ -81,6 +92,7 @@ internal static class Program
 
         Console.WriteLine("[main] shutting down...");
         foreach (var b in backends) { try { b.Close(); } catch { } b.Dispose(); }
+        background?.Dispose();
         Console.WriteLine("[main] done.");
     }
 }

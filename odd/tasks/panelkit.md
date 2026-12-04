@@ -19,14 +19,14 @@ Test runner: dotnet test (xUnit) + manual hardware verification via elevated pro
 
 ## Tasks
 
-- T1 | S1,S9 | inline | scaffold repo: .gitignore, src/, tests/, Cargo/dotnet project; commit skeleton
-- T2 | S2 | inline | DLS backend wrapper (reflection): open, SaveLogoAsync, SwitchLogoAsync, close
-- T3 | S3 | inline | FX360 HID backend: enumerate VID 0x2000/PID 0x3000, frame builder, chunked send, pacing
-- T4 | S4,S5 | inline | single renderer + JPEG encode + dual push loop with capped FPS
-- T5 | S7 | inline | brightness commands for both
-- T6 | S1 | inline | config + CLI (start/stop, fps, brightness, image)
-- T7 | all | inline | manual hardware verification: both panels show the rendered frame; commit
-- T8 | all | inline | README + protocol notes
+- T1 | S1,S9 | inline | DONE — scaffold repo: .gitignore, src/, tools/, dotnet project; commit 5b5036e
+- T2 | S2 | inline | DONE — DLS backend wrapper (reflection): open, SaveLogoAsync, SwitchLogoAsync, close
+- T3 | S3 | inline | DONE — FX360 HID backend: enumerate VID 0x2000/PID 0x3000, frame builder, chunked send, pacing
+- T4 | S4,S5 | inline | DONE — single renderer + JPEG encode + dual push loop with capped FPS (default 2 fps)
+- T5 | S7 | inline | DONE — brightness commands for both (DLS no-op, FX360 LIG)
+- T6 | S1 | inline | DONE — CLI --duration/--fps/--brightness/--tx-port/--no-tx/--no-fx/--image
+- T7 | all | inline | DONE — manual hardware verification: both panels show the rendered frame (TX916 + FX360)
+- T8 | all | inline | DONE — README.md + protocol notes (odd/tasks/panelkit.md)
 
 ## Log
 
@@ -35,4 +35,7 @@ Test runner: dotnet test (xUnit) + manual hardware verification via elevated pro
 - 2026-12-03: Panel identity settled — VMAX TX916 = VID 0x33C3/PID 0xF101, CDC COM8, 1920×462; FX360 = VID 0x2000/PID 0x3000, HID, 240×240.
 - 2026-12-03: DLS (Vmax.Helper.DLSDevice) confirmed as the TX916 write path: SaveLogoAsync 42KB JPEG in ~540ms + SwitchLogoAsync(slot) shows the frame. Hongtai 55AA@2Mbaud does NOT respond on this PID (wrong family).
 - 2026-12-03: FX360 protocol confirmed via fx_lcd_software (w1n-ror): 32-byte CRT/DRA header + baseline JPEG, 1024-byte chunks, report id 0x00.
-- 2026-12-03: Created ODD feature doc + repo skeleton. Stack: C#/.NET 10 (DLS reuse + P/Invoke HID).
+- 2026-12-03: Created ODD feature doc + repo skeleton. Stack: C#/.NET 10 (DLS reuse + HidSharp).
+- 2026-12-03: DLS buffer dims settled: InitializeBuffers(462, 1920). SwitchLogoAsync(true) displays custom frame. Continuous push caused tearing; fixed with single SwitchLogoAsync + 2 fps default. Both panels verified clean.
+- 2026-12-03: FX360 requires 180° rotation. FX360 is live-streamed only (reverts to standby on close/stall); PanelKit must run as daemon to keep content.
+- 2026-12-03: Added --image, README.md, protocol notes. Commit 5b5036e + README.
