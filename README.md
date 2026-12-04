@@ -53,6 +53,24 @@ PanelKit.exe --install-service
 PanelKit.exe --uninstall-service
 ```
 
+## Personalization
+
+PanelKit reads `panelkit.json` from the working directory (or `--config path`). Per-panel settings:
+
+```json
+{
+  "tx": { "enabled": true, "port": "COM8", "brightness": 80, "fps": 2, "rotation": 0, "mode": "image", "image": "C:\\img.png", "imageFolder": "C:\\slideshow", "imageFit": "contain", "slideshowSeconds": 10 },
+  "fx": { "enabled": true, "brightness": 80, "fps": 2, "rotation": 180, "mode": "sensors" },
+  "duration": 0
+}
+```
+
+Modes: `image` (static background + clock), `sensors` (CPU/GPU temp, load, RAM), `combined` (image + sensors overlay), `clock` (clock only).
+
+Slideshow: set `imageFolder` + `slideshowSeconds` to cycle images.
+
+CLI args override config file values.
+
 Options: `--tx-port`, `--no-tx`, `--no-fx`, `--fps`, `--brightness`, `--duration` (0 = run until Ctrl+C), `--image`.
 
 ## Hardware notes
