@@ -82,7 +82,12 @@ Options: `--tx-port`, `--no-tx`, `--no-fx`, `--fps`, `--brightness`, `--duration
 ## Known limitations
 
 - Default 2 fps: `SaveLogoAsync` takes ~540 ms, so higher FPS just queues/drops frames and loads the CPU.
-- DLS backend depends on the Vmax install (obfuscated .NET Framework assembly). Reverse-engineering the DLS wire protocol was attempted via ETW (`Microsoft-Windows-Serial-ClassExtension`); the trace captured no serial I/O events for this CDC ACM device (provider did not fire for usbser.sys path). Removing the dependency now requires a serial proxy (com0com) or a hardware tap — both need explicit user consent (kernel driver / reboot) and are deferred given the prior FrameView kernel-driver instability. Prototype keeps the DLS reflection path.
+- DLS backend depends on the Vmax install (obfuscated .NET Framework assembly). Reverse-engineering the DLS wire protocol was attempted via multiple capture methods, all blocked:
+  - ETW (Serial-ClassExtension, USBPORT, UCX): no I/O events captured for this CDC ACM device.
+  - USBPcap: driver installed and running, but device objects (`\\.\USBPcap1/2`) return access denied even elevated; PsExec as SYSTEM cannot install its service (blocked by Windows security).
+  - com0com: requires test mode + kernel driver install (high risk, deferred).
+  - Static analysis (ILSpy, REA/Ghidra): managed PE not supported or IL obfuscated (invalid method headers).
+  - The prototype keeps the DLS reflection path (a small helper, not the full vendor stack). Removing the dependency is a future milestone requiring a hardware serial tap or a different capture environment.
 - No tests yet (xUnit planned).
 - Brightness for TX916 is a no-op (DLS exposes no brightness command in the reflected surface).
 
