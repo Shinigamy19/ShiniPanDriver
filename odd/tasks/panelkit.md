@@ -24,9 +24,12 @@ Test runner: dotnet test (xUnit) + manual hardware verification via elevated pro
 - T3 | S3 | inline | DONE — FX360 HID backend: enumerate VID 0x2000/PID 0x3000, frame builder, chunked send, pacing
 - T4 | S4,S5 | inline | DONE — single renderer + JPEG encode + dual push loop with capped FPS (default 2 fps)
 - T5 | S7 | inline | DONE — brightness commands for both (DLS no-op, FX360 LIG)
-- T6 | S1 | inline | DONE — CLI --duration/--fps/--brightness/--tx-port/--no-tx/--no-fx/--image
+- T6 | S1 | inline | DONE — CLI + config file (panelkit.json) with per-panel mode/image/sensors/slideshow
 - T7 | all | inline | DONE — manual hardware verification: both panels show the rendered frame (TX916 + FX360)
-- T8 | all | inline | DONE — README.md + protocol notes (odd/tasks/panelkit.md)
+- T8 | all | inline | DONE — README.md + protocol notes + personalization docs
+- T9 | S4,S7 | inline | DONE — sensor reader (LibreHardwareMonitor) + sensor/combined modes + 180 rotation
+- T10 | S4 | inline | DONE — slideshow (imageFolder + slideshowSeconds)
+- T11 | S1 | inline | DONE — Windows service mode (--service/--install-service/--uninstall-service) (odd/tasks/panelkit.md)
 
 ## Log
 
@@ -42,3 +45,7 @@ Test runner: dotnet test (xUnit) + manual hardware verification via elevated pro
 - 2026-12-03: Extracted Fx360Frame helper; added xUnit tests (14 passing) for FrameRenderer + Fx360Frame. Commit 51ab5b4.
 - 2026-12-03: Daemon-style run (--duration 0 until Ctrl+C), --image. Commit d147994.
 - 2026-12-03: Attempted DLS wire-protocol capture via ETW (Serial-ClassExtension); no serial I/O events captured for this CDC ACM device. Deferred (needs com0com/hardware tap + user consent). DLS reflection path retained.
+- 2026-12-04: Windows service mode added (--service/--install-service/--uninstall-service). Commit 87832a6.
+- 2026-12-04: Personalization: config file (panelkit.json), sensor reader (LibreHardwareMonitor), modes (image/sensors/combined/clock), slideshow, 180° rotation. Commits 2c5fb49, 94511c3, 0892876.
+- 2026-12-04: DLS capture attempts documented (ETW, USBPcap, PsExec, com0com, ILSpy, REA). Commit b48616a.
+- 2026-12-04: Application icon + Desktop shortcut. Commit 2751d40.
