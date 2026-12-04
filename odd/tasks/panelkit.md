@@ -38,4 +38,7 @@ Test runner: dotnet test (xUnit) + manual hardware verification via elevated pro
 - 2026-12-03: Created ODD feature doc + repo skeleton. Stack: C#/.NET 10 (DLS reuse + HidSharp).
 - 2026-12-03: DLS buffer dims settled: InitializeBuffers(462, 1920). SwitchLogoAsync(true) displays custom frame. Continuous push caused tearing; fixed with single SwitchLogoAsync + 2 fps default. Both panels verified clean.
 - 2026-12-03: FX360 requires 180° rotation. FX360 is live-streamed only (reverts to standby on close/stall); PanelKit must run as daemon to keep content.
-- 2026-12-03: Added --image, README.md, protocol notes. Commit 5b5036e + README.
+- 2026-12-03: Added --image, README.md, protocol notes. Commit 5b5036e + b3e223c.
+- 2026-12-03: Extracted Fx360Frame helper; added xUnit tests (14 passing) for FrameRenderer + Fx360Frame. Commit 51ab5b4.
+- 2026-12-03: Daemon-style run (--duration 0 until Ctrl+C), --image. Commit d147994.
+- 2026-12-03: Attempted DLS wire-protocol capture via ETW (Serial-ClassExtension); no serial I/O events captured for this CDC ACM device. Deferred (needs com0com/hardware tap + user consent). DLS reflection path retained.

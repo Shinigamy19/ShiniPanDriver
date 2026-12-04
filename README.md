@@ -74,7 +74,7 @@ Options: `--tx-port`, `--no-tx`, `--no-fx`, `--fps`, `--brightness`, `--duration
 ## Known limitations
 
 - Default 2 fps: `SaveLogoAsync` takes ~540 ms, so higher FPS just queues/drops frames and loads the CPU.
-- DLS backend depends on the Vmax install (obfuscated .NET Framework assembly). A future milestone could reverse-engineer the DLS wire protocol to remove that dependency.
+- DLS backend depends on the Vmax install (obfuscated .NET Framework assembly). Reverse-engineering the DLS wire protocol was attempted via ETW (`Microsoft-Windows-Serial-ClassExtension`); the trace captured no serial I/O events for this CDC ACM device (provider did not fire for usbser.sys path). Removing the dependency now requires a serial proxy (com0com) or a hardware tap — both need explicit user consent (kernel driver / reboot) and are deferred given the prior FrameView kernel-driver instability. Prototype keeps the DLS reflection path.
 - No tests yet (xUnit planned).
 - Brightness for TX916 is a no-op (DLS exposes no brightness command in the reflected surface).
 
