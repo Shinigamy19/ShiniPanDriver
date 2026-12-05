@@ -265,10 +265,13 @@ public class ConfigForm : Form
                 settings.TitleX, settings.TitleY, settings.SensorX, settings.SensorY, settings.ClockX, settings.ClockY);
 
             using var ms = new MemoryStream(jpeg);
+            using var tmpImg = Image.FromStream(ms);
+            var newImg = new Bitmap(tmpImg); // copy so stream can be disposed
             var old = _preview.Image;
-            _preview.Image = Image.FromStream(ms);
+            _preview.Image = newImg;
             old?.Dispose();
             bg?.Dispose();
+            _preview.Refresh();
         }
         catch (Exception ex)
         {
