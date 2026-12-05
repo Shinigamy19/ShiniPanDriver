@@ -41,7 +41,10 @@ public class ConfigForm : Form
     private TrackBar? _brightness;
     private Label? _brightnessValue;
     private NumericUpDown? _fps;
-    private NumericUpDown? _rotation;
+    private TrackBar? _rotation;
+    private Label? _rotationValue;
+    private Label? _zoomValue;
+    private double _zoom = 1.0;
     private ComboBox? _layout;
     private NumericUpDown? _interval;
     private CheckBox? _chkCpu, _chkGpu, _chkRam, _chkClocks, _chkFans, _chkNames, _chkDisk, _chkNet;
@@ -92,6 +95,10 @@ public class ConfigForm : Form
         _preview.MouseDown += Preview_MouseDown;
         _preview.MouseMove += Preview_MouseMove;
         _preview.MouseUp += Preview_MouseUp;
+        // Vendor shortcut: Ctrl + wheel zooms the preview (works whether the
+        // wheel lands on the form or on the picture box itself).
+        _preview.MouseWheel += Preview_MouseWheel;
+        MouseWheel += Preview_MouseWheel;
         _preview.AllowDrop = true;
         _preview.DragEnter += (_, e) =>
         {
@@ -218,7 +225,7 @@ public class ConfigForm : Form
         _leftPanel.Controls.Clear();
         _rightPanel.Controls.Clear();
         _mode = null; _imageBox = null; _folderBox = null; _fileList = null;
-        _brightness = null; _brightnessValue = null; _fps = null; _rotation = null; _layout = null; _interval = null;
+        _brightness = null; _brightnessValue = null; _fps = null; _rotation = null; _rotationValue = null; _zoomValue = null; _layout = null; _interval = null;
         _chkCpu = _chkGpu = _chkRam = _chkClocks = _chkFans = _chkNames = _chkDisk = _chkNet = null;
         _titleX = _titleY = _sensorX = _sensorY = _clockX = _clockY = null;
         _deviceInfo = null;
@@ -303,10 +310,43 @@ public class ConfigForm : Form
         _rightPanel.Controls.Add(_fps);
         y += 34;
 
-        AddRightLabel("Rotación (°):", 12, y);
-        _rotation = MakeNum(130, y, 0, 360, s.Rotation);
-        _rotation.ValueChanged += (_, _) => { s.Rotation = (int)_rotation.Value; UpdatePreview(); };
-        _rightPanel.Controls.Add(_rotation);
+        AddRightLabel("Rotar pantalla:", 12, y);
+        // Vendor-style: a slider with the four quarter-turn stops (0/90/180/270).
+        _rotation = new TrackBar
+        {
+            Location = new Point(130, y - 4),
+            Size = new Size(200, 30),
+            Minimum = 0,
+            Maximum = 3,
+            TickStyle = TickStyle.TopLeft,
+            TickFrequency = 1,
+            Value = Math.Max(0, Math.Min(3, (int)Math.Round(s.Rotation / 90.0))),
+        };
+        _rotationValue = new Label
+        {
+            Text = s.Rotation + "°",
+            Location = new Point(340, y + 2),
+            Size = new Size(60, 20),
+            ForeColor = Color.White,
+        };
+        _rotation.ValueChanged += (_, _) =>
+        {
+            s.Rotation = _rotation.Value * 90;
+            if (_rotationValue != null) _rotationValue.Text = s.Rotation + "°";
+            UpdatePreview();
+        };
+        _rightPanel.Controls.AddRange(new Control[] { _rotation, _rotationValue });
+        y += 44;
+
+        AddRightLabel("Zoom:", 12, y);
+        var zoomOut = MakeButton("−", 130, y - 2, 34, 26);
+        zoomOut.Click += (_, _) => SetZoom(_zoom / 1.25);
+        var zoomIn = MakeButton("+", 170, y - 2, 34, 26);
+        zoomIn.Click += (_, _) => SetZoom(_zoom * 1.25);
+        var zoomFit = MakeButton("Ajustar", 210, y - 2, 76, 26);
+        zoomFit.Click += (_, _) => SetZoom(1.0);
+        _zoomValue = new Label { Text = "100%", Location = new Point(294, y + 2), Size = new Size(60, 20), ForeColor = Color.White };
+        _rightPanel.Controls.AddRange(new Control[] { zoomOut, zoomIn, zoomFit, _zoomValue });
         y += 44;
 
         AddRightLabel("Ventana:", 12, y);
@@ -844,9 +884,8 @@ public class ConfigForm : Form
     {
         var (w, h) = GetPanelSize();
         if (_preview.Image == null) return (mx, my);
-        double scale = Math.Min((double)_preview.Width / w, (double)_preview.Height / h);
-        int offX = (int)((_preview.Width - w * scale) / 2);
-        int offY = (int)((_preview.Height - h * scale) / 2);
+        double scale = PreviewScale();
+        var (offX, offY) = PreviewOffset();
         return (Math.Max(0, Math.Min(w, (int)((mx - offX) / scale))), Math.Max(0, Math.Min(h, (int)((my - offY) / scale))));
     }
 
@@ -860,9 +899,8 @@ public class ConfigForm : Form
         foreach (var elem in elems)
         {
             var (ex, ey) = GetElemPos(elem, s, w, h);
-            double scale = Math.Min((double)_preview.Width / w, (double)_preview.Height / h);
-            int offX = (int)((_preview.Width - w * scale) / 2);
-            int offY = (int)((_preview.Height - h * scale) / 2);
+            double scale = PreviewScale();
+            var (offX, offY) = PreviewOffset();
             int px = (int)(ex * scale + offX);
             int py = (int)(ey * scale + offY);
             double dist = Math.Sqrt((mx - px) * (mx - px) + (my - py) * (my - py));
@@ -902,7 +940,7 @@ public class ConfigForm : Form
     private double PreviewScale()
     {
         var (w, h) = GetPanelSize();
-        return Math.Min((double)_preview.Width / w, (double)_preview.Height / h);
+        return Math.Min((double)_preview.Width / w, (double)_preview.Height / h) * _zoom;
     }
 
     private (int offX, int offY) PreviewOffset()
@@ -910,6 +948,21 @@ public class ConfigForm : Form
         var (w, h) = GetPanelSize();
         double scale = PreviewScale();
         return ((int)((_preview.Width - w * scale) / 2), (int)((_preview.Height - h * scale) / 2));
+    }
+
+    /// <summary>Vendor-style zoom: Ctrl+scroll or the +/- buttons; 50%..400%.</summary>
+    private void SetZoom(double z)
+    {
+        _zoom = Math.Max(0.5, Math.Min(4.0, z));
+        if (_zoomValue != null) _zoomValue.Text = (int)(_zoom * 100) + "%";
+        UpdatePreview();
+    }
+
+    private void Preview_MouseWheel(object? sender, MouseEventArgs e)
+    {
+        if ((ModifierKeys & Keys.Control) == 0) return;
+        if (!_preview.Bounds.Contains(PointToClient(Cursor.Position))) return;
+        SetZoom(_zoom * (e.Delta > 0 ? 1.1 : 1 / 1.1));
     }
 
     private int FindPlacedElementAt(int ix, int iy)
@@ -986,7 +1039,7 @@ public class ConfigForm : Form
             int rot = settings.Rotation;
 
             _statusLabel.ForeColor = Color.FromArgb(120, 200, 120);
-            _statusLabel.Text = $"tab={(_isTx ? "TX" : "FX")} section={_section} Img={settings.Image ?? "(none)"} rot={rot} (nud={_rotation?.Value ?? -1}) mode={settings.Mode}";
+            _statusLabel.Text = $"tab={(_isTx ? "TX" : "FX")} section={_section} Img={settings.Image ?? "(none)"} rot={rot} zoom={(int)(_zoom * 100)}% mode={settings.Mode}";
 
             SKBitmap? bg = null;
             if (settings.Image != null && File.Exists(settings.Image))
@@ -1031,8 +1084,29 @@ public class ConfigForm : Form
             using var ms = new MemoryStream(jpeg);
             using var tmpImg = Image.FromStream(ms);
             var newImg = new Bitmap(tmpImg);
+
+            // Compose the display bitmap ourselves so zoom is a real scale/offset
+            // (PictureBoxSizeMode.Zoom can only ever fit, never magnify).
+            Bitmap display;
+            var (scale, offX, offY) = (PreviewScale(), PreviewOffset().offX, PreviewOffset().offY);
+            if (Math.Abs(_zoom - 1.0) < 0.001)
+            {
+                display = newImg;
+            }
+            else
+            {
+                display = new Bitmap(_preview.Width, _preview.Height);
+                using (var g = Graphics.FromImage(display))
+                {
+                    g.Clear(Color.Black);
+                    g.InterpolationMode = System.Drawing.Drawing2D.InterpolationMode.HighQualityBilinear;
+                    g.DrawImage(newImg, offX, offY, (int)(w * scale), (int)(h * scale));
+                }
+                newImg.Dispose();
+            }
+
             var old = _preview.Image;
-            _preview.Image = newImg;
+            _preview.Image = display;
             old?.Dispose();
             bg?.Dispose();
             _preview.Refresh();
