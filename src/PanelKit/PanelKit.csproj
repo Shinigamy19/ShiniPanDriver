@@ -7,7 +7,6 @@
     <Nullable>enable</Nullable>
     <LangVersion>10.0</LangVersion>
     <Prefer32Bit>false</Prefer32Bit>
-    <RuntimeIdentifier>win-x64</RuntimeIdentifier>
     <PlatformTarget>x64</PlatformTarget>
       <ApplicationIcon>panelkit.ico</ApplicationIcon>
   </PropertyGroup>
