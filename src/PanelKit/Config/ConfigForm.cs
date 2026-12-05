@@ -877,7 +877,13 @@ public class ConfigForm : Form
                     bg = SKBitmap.Decode(settings.Image);
             }
 
-            string? sensorText = settings.Mode == "sensors" || settings.Mode == "combined" ? "CPU 45°C 30%\nGPU 50°C 0%\nRAM 13/15 GB" : null;
+            // In the Sensor section always show the sample block, even in image mode,
+            // so the checkboxes and position fields have a visible effect in the preview.
+            bool showSampleSensors = settings.Mode == "sensors" || settings.Mode == "combined" || _section == "sensor";
+            string? sensorText = showSampleSensors
+                ? Measurements.Sample().ToDisplayString(settings.ShowCpu, settings.ShowGpu, settings.ShowRam,
+                    settings.ShowClocks, settings.ShowFans, settings.ShowNames, settings.ShowDisk, settings.ShowNetwork)
+                : null;
             var overlay = Measurements.BuildOverlay(settings.Elements, Measurements.Sample());
             if (overlay.Count > 0) sensorText = null;
             var jpeg = FrameRenderer.Render(w, h, $"PREVIEW rot={rot}", rot, bg, sensorText,
