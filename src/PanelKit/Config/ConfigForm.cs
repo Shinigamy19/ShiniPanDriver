@@ -2,7 +2,9 @@ using System;
 using System.Drawing;
 using System.IO;
 using System.Windows.Forms;
+using SkiaSharp;
 using PanelKit.Config;
+using PanelKit.Rendering;
 
 namespace PanelKit.Config;
 
@@ -10,6 +12,11 @@ public class ConfigForm : Form
 {
     private readonly string _configPath;
     private AppConfig _config;
+
+    // Preview
+    private readonly PictureBox _preview = new();
+    private readonly PanelSettings _previewSettings = new();
+    private bool _isTx = true;
 
     // TX controls
     private ComboBox _txMode = new();
@@ -19,6 +26,9 @@ public class ConfigForm : Form
     private NumericUpDown _txFps = new();
     private NumericUpDown _txRotation = new();
     private NumericUpDown _txSlideshow = new();
+    private NumericUpDown _txTitleX = new(), _txTitleY = new();
+    private NumericUpDown _txSensorX = new(), _txSensorY = new();
+    private NumericUpDown _txClockX = new(), _txClockY = new();
 
     // FX controls
     private ComboBox _fxMode = new();
@@ -28,129 +38,242 @@ public class ConfigForm : Form
     private NumericUpDown _fxFps = new();
     private NumericUpDown _fxRotation = new();
     private NumericUpDown _fxSlideshow = new();
+    private NumericUpDown _fxTitleX = new(), _fxTitleY = new();
+    private NumericUpDown _fxSensorX = new(), _fxSensorY = new();
+    private NumericUpDown _fxClockX = new(), _fxClockY = new();
+
+    private TabControl _tabs = new();
 
     public ConfigForm(string configPath)
     {
         _configPath = configPath;
         _config = AppConfig.Load(configPath);
 
-        Text = "PanelKit - Configuración";
-        Size = new Size(520, 420);
+        Text = "PanelKit - Configuración Visual";
+        Size = new Size(720, 520);
         FormBorderStyle = FormBorderStyle.FixedDialog;
         MaximizeBox = false;
         StartPosition = FormStartPosition.CenterScreen;
 
-        var tabs = new TabControl { Dock = DockStyle.Fill };
-        tabs.TabPages.Add(BuildTab("TX916 (Gabinete)", _config.Tx, isTx: true));
-        tabs.TabPages.Add(BuildTab("FX360 (Water)", _config.Fx, isTx: false));
+        // Left: tabs with settings
+        _tabs = new TabControl { Location = new Point(10, 10), Size = new Size(380, 420) };
+        _tabs.TabPages.Add(BuildTab("TX916 (Gabinete)", _config.Tx, true));
+        _tabs.TabPages.Add(BuildTab("FX360 (Water)", _config.Fx, false));
+        _tabs.SelectedIndexChanged += (_, _) => { _isTx = _tabs.SelectedIndex == 0; UpdatePreview(); };
 
-        var btnPanel = new Panel { Dock = DockStyle.Bottom, Height = 45 };
-        var btnSave = new Button { Text = "Guardar", Location = new Point(300, 8), Size = new Size(90, 28) };
-        var btnCancel = new Button { Text = "Cancelar", Location = new Point(400, 8), Size = new Size(90, 28) };
+        // Right: preview
+        var previewLabel = new Label { Text = "Vista previa:", Location = new Point(400, 10), Size = new Size(300, 20), Font = new Font("Segoe UI", 9, FontStyle.Bold) };
+        _preview = new PictureBox { Location = new Point(400, 35), Size = new Size(300, 300), BorderStyle = BorderStyle.FixedSingle, SizeMode = PictureBoxSizeMode.Zoom };
+        var btnRefresh = new Button { Text = "Actualizar preview", Location = new Point(400, 345), Size = new Size(140, 28) };
+        btnRefresh.Click += (_, _) => UpdatePreview();
+        var hint = new Label { Text = "Posiciones: -1 = auto", Location = new Point(400, 380), Size = new Size(300, 20), Font = new Font("Segoe UI", 8), ForeColor = Color.Gray };
+
+        // Bottom buttons
+        var btnSave = new Button { Text = "Guardar", Location = new Point(480, 440), Size = new Size(90, 30) };
+        var btnCancel = new Button { Text = "Cancelar", Location = new Point(580, 440), Size = new Size(90, 30) };
         btnSave.Click += (_, _) => Save();
         btnCancel.Click += (_, _) => Close();
-        btnPanel.Controls.AddRange(new Control[] { btnSave, btnCancel });
 
-        Controls.Add(tabs);
-        Controls.Add(btnPanel);
+        Controls.AddRange(new Control[] { _tabs, previewLabel, _preview, btnRefresh, hint, btnSave, btnCancel });
+
+        UpdatePreview();
     }
 
     private TabPage BuildTab(string title, PanelSettings s, bool isTx)
     {
         var page = new TabPage(title);
-        int y = 15;
+        int y = 10;
+        int x = 10;
 
         // Mode
-        page.Controls.Add(new Label { Text = "Modo:", Location = new Point(15, y), Size = new Size(100, 20) });
-        var mode = new ComboBox { Location = new Point(120, y), Size = new Size(120, 24), DropDownStyle = ComboBoxStyle.DropDownList };
+        AddLabel(page, "Modo:", x, y);
+        var mode = new ComboBox { Location = new Point(x + 130, y), Size = new Size(120, 24), DropDownStyle = ComboBoxStyle.DropDownList };
         mode.Items.AddRange(new object[] { "image", "sensors", "combined", "clock" });
-        mode.SelectedItem = s.Mode;
+        mode.SelectedItem = s.Mode ?? "image";
+        mode.SelectedIndexChanged += (_, _) => UpdatePreview();
         page.Controls.Add(mode);
         if (isTx) _txMode = mode; else _fxMode = mode;
-        y += 35;
+        y += 30;
 
         // Image path
-        page.Controls.Add(new Label { Text = "Imagen:", Location = new Point(15, y), Size = new Size(100, 20) });
-        var img = new TextBox { Location = new Point(120, y), Size = new Size(280, 24), Text = s.Image ?? "" };
-        var browse = new Button { Text = "...", Location = new Point(405, y - 2), Size = new Size(35, 28) };
+        AddLabel(page, "Imagen:", x, y);
+        var img = new TextBox { Location = new Point(x + 130, y), Size = new Size(180, 24), Text = s.Image ?? "" };
+        var browse = new Button { Text = "...", Location = new Point(x + 315, y - 2), Size = new Size(30, 28) };
         browse.Click += (_, _) => BrowseImage(img);
-        page.Controls.Add(img);
-        page.Controls.Add(browse);
+        img.TextChanged += (_, _) => UpdatePreview();
+        page.Controls.Add(img); page.Controls.Add(browse);
         if (isTx) _txImage = img; else _fxImage = img;
-        y += 35;
+        y += 30;
 
         // Brightness
-        page.Controls.Add(new Label { Text = "Brillo (0-100):", Location = new Point(15, y), Size = new Size(100, 20) });
-        var bright = new NumericUpDown { Location = new Point(120, y), Size = new Size(80, 24), Minimum = 0, Maximum = 100, Value = s.Brightness };
+        AddLabel(page, "Brillo:", x, y);
+        var bright = new NumericUpDown { Location = new Point(x + 130, y), Size = new Size(70, 24), Minimum = 0, Maximum = 100, Value = s.Brightness };
+        bright.ValueChanged += (_, _) => UpdatePreview();
         page.Controls.Add(bright);
         if (isTx) _txBrightness = bright; else _fxBrightness = bright;
-        y += 35;
+        y += 30;
 
         // FPS
-        page.Controls.Add(new Label { Text = "FPS:", Location = new Point(15, y), Size = new Size(100, 20) });
-        var fps = new NumericUpDown { Location = new Point(120, y), Size = new Size(80, 24), Minimum = 1, Maximum = 30, Value = s.Fps > 0 ? s.Fps : 2 };
+        AddLabel(page, "FPS:", x, y);
+        var fps = new NumericUpDown { Location = new Point(x + 130, y), Size = new Size(70, 24), Minimum = 1, Maximum = 30, Value = s.Fps > 0 ? s.Fps : 2 };
         page.Controls.Add(fps);
         if (isTx) _txFps = fps; else _fxFps = fps;
-        y += 35;
+        y += 30;
 
         // Rotation
-        page.Controls.Add(new Label { Text = "Rotación (°):", Location = new Point(15, y), Size = new Size(100, 20) });
-        var rot = new NumericUpDown { Location = new Point(120, y), Size = new Size(80, 24), Minimum = 0, Maximum = 360, Value = s.Rotation };
+        AddLabel(page, "Rotación:", x, y);
+        var rot = new NumericUpDown { Location = new Point(x + 130, y), Size = new Size(70, 24), Minimum = 0, Maximum = 360, Value = s.Rotation };
         page.Controls.Add(rot);
         if (isTx) _txRotation = rot; else _fxRotation = rot;
-        y += 35;
+        y += 30;
 
         // Slideshow folder
-        page.Controls.Add(new Label { Text = "Carpeta slideshow:", Location = new Point(15, y), Size = new Size(120, 20) });
-        var folder = new TextBox { Location = new Point(120, y), Size = new Size(250, 24), Text = s.ImageFolder ?? "" };
-        var browseF = new Button { Text = "...", Location = new Point(375, y - 2), Size = new Size(35, 28) };
+        AddLabel(page, "Carpeta slides:", x, y);
+        var folder = new TextBox { Location = new Point(x + 130, y), Size = new Size(180, 24), Text = s.ImageFolder ?? "" };
+        var browseF = new Button { Text = "...", Location = new Point(x + 315, y - 2), Size = new Size(30, 28) };
         browseF.Click += (_, _) => BrowseFolder(folder);
-        page.Controls.Add(folder);
-        page.Controls.Add(browseF);
+        page.Controls.Add(folder); page.Controls.Add(browseF);
         if (isTx) _txFolder = folder; else _fxFolder = folder;
-        y += 35;
+        y += 30;
 
         // Slideshow seconds
-        page.Controls.Add(new Label { Text = "Intervalo (s):", Location = new Point(15, y), Size = new Size(100, 20) });
-        var ss = new NumericUpDown { Location = new Point(120, y), Size = new Size(80, 24), Minimum = 0, Maximum = 60, Value = s.SlideshowSeconds };
+        AddLabel(page, "Intervalo (s):", x, y);
+        var ss = new NumericUpDown { Location = new Point(x + 130, y), Size = new Size(70, 24), Minimum = 0, Maximum = 60, Value = s.SlideshowSeconds };
         page.Controls.Add(ss);
         if (isTx) _txSlideshow = ss; else _fxSlideshow = ss;
+        y += 35;
+
+        // Positions
+        AddLabel(page, "Posiciones (X,Y):", x, y, bold: true);
+        y += 22;
+        // Title
+        AddLabel(page, "  Título:", x, y);
+        var txX = new NumericUpDown { Location = new Point(x + 130, y), Size = new Size(60, 24), Minimum = -1, Maximum = 9999, Value = s.TitleX };
+        var txY = new NumericUpDown { Location = new Point(x + 200, y), Size = new Size(60, 24), Minimum = -1, Maximum = 9999, Value = s.TitleY };
+        page.Controls.Add(txX); page.Controls.Add(txY);
+        if (isTx) { _txTitleX = txX; _txTitleY = txY; } else { _fxTitleX = txX; _fxTitleY = txY; }
+        y += 28;
+        // Sensor
+        AddLabel(page, "  Sensores:", x, y);
+        var sxX = new NumericUpDown { Location = new Point(x + 130, y), Size = new Size(60, 24), Minimum = -1, Maximum = 9999, Value = s.SensorX };
+        var sxY = new NumericUpDown { Location = new Point(x + 200, y), Size = new Size(60, 24), Minimum = -1, Maximum = 9999, Value = s.SensorY };
+        page.Controls.Add(sxX); page.Controls.Add(sxY);
+        if (isTx) { _txSensorX = sxX; _txSensorY = sxY; } else { _fxSensorX = sxX; _fxSensorY = sxY; }
+        y += 28;
+        // Clock
+        AddLabel(page, "  Reloj:", x, y);
+        var cxX = new NumericUpDown { Location = new Point(x + 130, y), Size = new Size(60, 24), Minimum = -1, Maximum = 9999, Value = s.ClockX };
+        var cxY = new NumericUpDown { Location = new Point(x + 200, y), Size = new Size(60, 24), Minimum = -1, Maximum = 9999, Value = s.ClockY };
+        page.Controls.Add(cxX); page.Controls.Add(cxY);
+        if (isTx) { _txClockX = cxX; _txClockY = cxY; } else { _fxClockX = cxX; _fxClockY = cxY; }
+
+        // Wire change events for preview update
+        mode.SelectedIndexChanged += (_, _) => UpdatePreview();
+        img.TextChanged += (_, _) => UpdatePreview();
+        bright.ValueChanged += (_, _) => UpdatePreview();
+        rot.ValueChanged += (_, _) => UpdatePreview();
+        txX.ValueChanged += (_, _) => UpdatePreview();
+        txY.ValueChanged += (_, _) => UpdatePreview();
+        sxX.ValueChanged += (_, _) => UpdatePreview();
+        sxY.ValueChanged += (_, _) => UpdatePreview();
+        cxX.ValueChanged += (_, _) => UpdatePreview();
+        cxY.ValueChanged += (_, _) => UpdatePreview();
 
         return page;
     }
 
+    private void AddLabel(TabPage page, string text, int x, int y, bool bold = false)
+    {
+        var lbl = new Label { Text = text, Location = new Point(x, y + 3), Size = new Size(125, 20) };
+        if (bold) lbl.Font = new Font("Segoe UI", 9, FontStyle.Bold);
+        page.Controls.Add(lbl);
+    }
+
     private void BrowseImage(TextBox target)
     {
-        using var dlg = new OpenFileDialog { Filter = "Images|*.png;*.jpg;*.jpeg;*.bmp;*.gif|Video|*.mp4;*.avi;*.mkv;*.mov;*.webm|All|*.*" };
-        if (dlg.ShowDialog() == DialogResult.OK) target.Text = dlg.FileName;
+        using var dlg = new OpenFileDialog { Filter = "Images/Video|*.png;*.jpg;*.jpeg;*.bmp;*.gif;*.mp4;*.avi;*.mkv;*.mov;*.webm|All|*.*" };
+        if (dlg.ShowDialog() == DialogResult.OK) { target.Text = dlg.FileName; UpdatePreview(); }
     }
 
     private void BrowseFolder(TextBox target)
     {
         using var dlg = new FolderBrowserDialog();
-        if (dlg.ShowDialog() == DialogResult.OK) target.Text = dlg.SelectedPath;
+        if (dlg.ShowDialog() == DialogResult.OK) { target.Text = dlg.SelectedPath; UpdatePreview(); }
     }
+
+    private void UpdatePreview()
+    {
+        try
+        {
+            var settings = _isTx ? GetCurrentTxSettings() : GetCurrentFxSettings();
+            int w = _isTx ? 462 : 240;
+            int h = _isTx ? 1920 : 240;
+            int rot = settings.Rotation;
+
+            SKBitmap? bg = null;
+            if (settings.Image != null && File.Exists(settings.Image))
+            {
+                var ext = Path.GetExtension(settings.Image).ToLowerInvariant();
+                if (ext == ".gif" || ext == ".mp4" || ext == ".avi" || ext == ".mkv" || ext == ".mov" || ext == ".webm")
+                    bg = null; // can't preview animated easily, show placeholder
+                else
+                    bg = SKBitmap.Decode(settings.Image);
+            }
+
+            string sensorText = settings.Mode == "sensors" || settings.Mode == "combined" ? "CPU 45°C 30%\nGPU 50°C 0%\nRAM 13/15 GB" : null;
+            var jpeg = FrameRenderer.Render(w, h, "PREVIEW", rot, bg, sensorText,
+                settings.TitleX, settings.TitleY, settings.SensorX, settings.SensorY, settings.ClockX, settings.ClockY);
+
+            using var ms = new MemoryStream(jpeg);
+            var old = _preview.Image;
+            _preview.Image = Image.FromStream(ms);
+            old?.Dispose();
+            bg?.Dispose();
+        }
+        catch (Exception ex)
+        {
+            _preview.Image = null;
+        }
+    }
+
+    private PanelSettings GetCurrentTxSettings() => new PanelSettings
+    {
+        Mode = _txMode.SelectedItem?.ToString() ?? "image",
+        Image = string.IsNullOrWhiteSpace(_txImage.Text) ? null : _txImage.Text,
+        ImageFolder = string.IsNullOrWhiteSpace(_txFolder.Text) ? null : _txFolder.Text,
+        Brightness = (int)_txBrightness.Value,
+        Fps = (int)_txFps.Value,
+        Rotation = (int)_txRotation.Value,
+        SlideshowSeconds = (int)_txSlideshow.Value,
+        TitleX = (int)_txTitleX.Value,
+        TitleY = (int)_txTitleY.Value,
+        SensorX = (int)_txSensorX.Value,
+        SensorY = (int)_txSensorY.Value,
+        ClockX = (int)_txClockX.Value,
+        ClockY = (int)_txClockY.Value,
+    };
+
+    private PanelSettings GetCurrentFxSettings() => new PanelSettings
+    {
+        Mode = _fxMode.SelectedItem?.ToString() ?? "image",
+        Image = string.IsNullOrWhiteSpace(_fxImage.Text) ? null : _fxImage.Text,
+        ImageFolder = string.IsNullOrWhiteSpace(_fxFolder.Text) ? null : _fxFolder.Text,
+        Brightness = (int)_fxBrightness.Value,
+        Fps = (int)_fxFps.Value,
+        Rotation = (int)_fxRotation.Value,
+        SlideshowSeconds = (int)_fxSlideshow.Value,
+        TitleX = (int)_fxTitleX.Value,
+        TitleY = (int)_fxTitleY.Value,
+        SensorX = (int)_fxSensorX.Value,
+        SensorY = (int)_fxSensorY.Value,
+        ClockX = (int)_fxClockX.Value,
+        ClockY = (int)_fxClockY.Value,
+    };
 
     private void Save()
     {
-        // TX
-        _config.Tx.Mode = _txMode.SelectedItem?.ToString() ?? "image";
-        _config.Tx.Image = string.IsNullOrWhiteSpace(_txImage.Text) ? null : _txImage.Text;
-        _config.Tx.ImageFolder = string.IsNullOrWhiteSpace(_txFolder.Text) ? null : _txFolder.Text;
-        _config.Tx.Brightness = (int)_txBrightness.Value;
-        _config.Tx.Fps = (int)_txFps.Value;
-        _config.Tx.Rotation = (int)_txRotation.Value;
-        _config.Tx.SlideshowSeconds = (int)_txSlideshow.Value;
-
-        // FX
-        _config.Fx.Mode = _fxMode.SelectedItem?.ToString() ?? "image";
-        _config.Fx.Image = string.IsNullOrWhiteSpace(_fxImage.Text) ? null : _fxImage.Text;
-        _config.Fx.ImageFolder = string.IsNullOrWhiteSpace(_fxFolder.Text) ? null : _fxFolder.Text;
-        _config.Fx.Brightness = (int)_fxBrightness.Value;
-        _config.Fx.Fps = (int)_fxFps.Value;
-        _config.Fx.Rotation = (int)_fxRotation.Value;
-        _config.Fx.SlideshowSeconds = (int)_fxSlideshow.Value;
-
+        _config.Tx = GetCurrentTxSettings();
+        _config.Fx = GetCurrentFxSettings();
         _config.Save(_configPath);
         MessageBox.Show("Configuración guardada. Reiniciá PanelKit para aplicar.", "Guardado", MessageBoxButtons.OK, MessageBoxIcon.Information);
         Close();
