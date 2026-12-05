@@ -57,9 +57,9 @@ PanelKit.exe --uninstall-service
 
 ## Personalization
 
-PanelKit includes a **visual config editor** (click "Configuración" in the app window or tray menu). Settings are saved to `panelkit.json`.
+PanelKit includes a **visual config editor** (click "Configuración" in the app window). It shows a **live preview** of how the screen will look, with adjustable element positions (title, sensors, clock as X/Y coordinates).
 
-Alternatively, edit `panelkit.json` directly. Per-panel settings:
+Settings are saved to `panelkit.json`. Per-panel settings:
 
 ```json
 {
