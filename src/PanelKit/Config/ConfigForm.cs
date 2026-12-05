@@ -47,6 +47,7 @@ public class ConfigForm : Form
     private CheckBox _fxShowClocks = new(), _fxShowFans = new(), _fxShowNames = new();
 
     private TabControl _tabs = new();
+    private Label _statusLabel = new();
 
     // Drag state
     private string? _dragElement; // "title", "sensors", "clock"
@@ -80,7 +81,8 @@ public class ConfigForm : Form
         _preview.MouseUp += Preview_MouseUp;
         var btnRefresh = new Button { Text = "Actualizar preview", Location = new Point(400, 365), Size = new Size(140, 28) };
         btnRefresh.Click += (_, _) => UpdatePreview();
-        var hint = new Label { Text = "Posiciones: -1 = auto. Rotación se aplica al render.", Location = new Point(400, 400), Size = new Size(300, 30), Font = new Font("Segoe UI", 8), ForeColor = Color.Gray };
+        var hint = new Label { Text = "Posiciones: -1 = auto. Rotación se aplica al render.", Location = new Point(400, 400), Size = new Size(300, 20), Font = new Font("Segoe UI", 8), ForeColor = Color.Gray };
+        _statusLabel = new Label { Text = "", Location = new Point(400, 420), Size = new Size(300, 40), Font = new Font("Segoe UI", 8), ForeColor = Color.DarkRed };
 
         // Bottom buttons
         var btnSave = new Button { Text = "Guardar", Location = new Point(480, 440), Size = new Size(90, 30) };
@@ -88,7 +90,7 @@ public class ConfigForm : Form
         btnSave.Click += (_, _) => Save();
         btnCancel.Click += (_, _) => Close();
 
-        Controls.AddRange(new Control[] { _tabs, previewLabel, _preview, btnRefresh, hint, btnSave, btnCancel });
+        Controls.AddRange(new Control[] { _tabs, previewLabel, _preview, btnRefresh, hint, _statusLabel, btnSave, btnCancel });
 
         UpdatePreview();
     }
@@ -250,6 +252,8 @@ public class ConfigForm : Form
             int h = _isTx ? 1920 : 240;
             int rot = settings.Rotation;
 
+            _statusLabel.Text = $"img={settings.Image ?? "(none)"}\nrot={rot} mode={settings.Mode} exists={settings.Image != null && File.Exists(settings.Image)}";
+
             SKBitmap? bg = null;
             if (settings.Image != null && File.Exists(settings.Image))
             {
@@ -276,6 +280,8 @@ public class ConfigForm : Form
         catch (Exception ex)
         {
             _preview.Image = null;
+            _statusLabel.Text = $"ERROR: {ex.Message}";
+            _statusLabel.ForeColor = Color.Red;
         }
     }
 
