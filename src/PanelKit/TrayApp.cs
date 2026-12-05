@@ -111,6 +111,15 @@ public class TrayApp : Form
         var cfg = AppConfig.Load(_configPath);
         if (!File.Exists(_configPath)) cfg.Save(_configPath);
         using var form = new ConfigForm(_configPath);
+        form.ConfigSaved += () =>
+        {
+            // Restart panel loop with new config
+            if (_running)
+            {
+                Stop();
+                Start();
+            }
+        };
         form.ShowDialog(this);
     }
 

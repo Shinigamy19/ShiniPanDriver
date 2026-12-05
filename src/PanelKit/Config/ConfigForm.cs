@@ -53,6 +53,8 @@ public class ConfigForm : Form
     private int _dragOffsetX, _dragOffsetY;
     private int _dragElemX, _dragElemY;
 
+    public event Action? ConfigSaved;
+
     public ConfigForm(string configPath)
     {
         _configPath = configPath;
@@ -430,7 +432,8 @@ public class ConfigForm : Form
         _config.Tx = GetCurrentTxSettings();
         _config.Fx = GetCurrentFxSettings();
         _config.Save(_configPath);
-        MessageBox.Show("Configuración guardada. Reiniciá PanelKit para aplicar.", "Guardado", MessageBoxButtons.OK, MessageBoxIcon.Information);
+        ConfigSaved?.Invoke();
+        MessageBox.Show("Configuración guardada. Aplicando cambios...", "Guardado", MessageBoxButtons.OK, MessageBoxIcon.Information);
         Close();
     }
 }
