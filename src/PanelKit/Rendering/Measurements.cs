@@ -76,10 +76,19 @@ public static class Measurements
         Time = DateTime.Now,
     };
 
-    public static List<(string text, int x, int y)> BuildOverlay(IReadOnlyList<PlacedElement>? elements, SensorSnapshot snap)
+    /// <summary>
+    /// Builds the text overlay. With <paramref name="layout"/> == "round" the element
+    /// X/Y are ignored and values are spread around a circle (ID-COOLING style);
+    /// otherwise the stored absolute positions are used.
+    /// </summary>
+    public static List<(string text, int x, int y)> BuildOverlay(
+        IReadOnlyList<PlacedElement>? elements, SensorSnapshot snap,
+        string layout = "free", int width = 0, int height = 0)
     {
         var result = new List<(string text, int x, int y)>();
         if (elements == null) return result;
+
+        var placed = new List<(PlacedElement e, string text)>();
         foreach (var e in elements)
         {
             var m = Find(e.Id);
@@ -93,8 +102,27 @@ public static class Measurements
             {
                 title = string.IsNullOrEmpty(e.Title) ? m.Badge : e.Title;
             }
-            result.Add((title == null ? value : $"{title}: {value}", e.X, e.Y));
+            placed.Add((e, title == null ? value : $"{title}: {value}"));
         }
+
+        if (layout == "round" && width > 0 && height > 0 && placed.Count > 0)
+        {
+            double cx = width / 2.0;
+            double cy = height / 2.0;
+            double radius = Math.Min(width, height) * 0.35;
+            int n = placed.Count;
+            for (int i = 0; i < n; i++)
+            {
+                double angle = (-90 + i * (360.0 / n)) * Math.PI / 180.0;
+                int x = (int)Math.Round(cx + radius * Math.Cos(angle));
+                int y = (int)Math.Round(cy + radius * Math.Sin(angle));
+                result.Add((placed[i].text, x, y));
+            }
+            return result;
+        }
+
+        foreach (var (e, text) in placed)
+            result.Add((text, e.X, e.Y));
         return result;
     }
 }

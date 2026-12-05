@@ -13,6 +13,9 @@ public class PanelSettings
     [JsonPropertyName("brightness")] public int Brightness { get; set; } = 80;
     [JsonPropertyName("fps")] public int Fps { get; set; } = 2;
     [JsonPropertyName("rotation")] public int Rotation { get; set; } = 0;
+
+    /// <summary>"free" = absolute element positions; "round" = ID-COOLING style circular window.</summary>
+    [JsonPropertyName("layout")] public string Layout { get; set; } = "free";
     [JsonPropertyName("mode")] public string Mode { get; set; } = "image"; // image | clock | sensors | combined
     [JsonPropertyName("image")] public string? Image { get; set; }
     [JsonPropertyName("imageFolder")] public string? ImageFolder { get; set; }

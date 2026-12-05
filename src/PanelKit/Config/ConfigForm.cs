@@ -42,6 +42,7 @@ public class ConfigForm : Form
     private Label? _brightnessValue;
     private NumericUpDown? _fps;
     private NumericUpDown? _rotation;
+    private ComboBox? _layout;
     private NumericUpDown? _interval;
     private CheckBox? _chkCpu, _chkGpu, _chkRam, _chkClocks, _chkFans, _chkNames, _chkDisk, _chkNet;
     private NumericUpDown? _titleX, _titleY, _sensorX, _sensorY, _clockX, _clockY;
@@ -217,7 +218,7 @@ public class ConfigForm : Form
         _leftPanel.Controls.Clear();
         _rightPanel.Controls.Clear();
         _mode = null; _imageBox = null; _folderBox = null; _fileList = null;
-        _brightness = null; _brightnessValue = null; _fps = null; _rotation = null; _interval = null;
+        _brightness = null; _brightnessValue = null; _fps = null; _rotation = null; _layout = null; _interval = null;
         _chkCpu = _chkGpu = _chkRam = _chkClocks = _chkFans = _chkNames = _chkDisk = _chkNet = null;
         _titleX = _titleY = _sensorX = _sensorY = _clockX = _clockY = null;
         _deviceInfo = null;
@@ -306,6 +307,14 @@ public class ConfigForm : Form
         _rotation = MakeNum(130, y, 0, 360, s.Rotation);
         _rotation.ValueChanged += (_, _) => { s.Rotation = (int)_rotation.Value; UpdatePreview(); };
         _rightPanel.Controls.Add(_rotation);
+        y += 44;
+
+        AddRightLabel("Ventana:", 12, y);
+        _layout = new ComboBox { Location = new Point(130, y), Size = new Size(230, 24), DropDownStyle = ComboBoxStyle.DropDownList, BackColor = Color.FromArgb(24, 24, 34), ForeColor = Color.White };
+        _layout.Items.AddRange(new object[] { "Normal", "Redonda (ID-COOLING)" });
+        _layout.SelectedIndex = s.Layout == "round" ? 1 : 0;
+        _layout.SelectedIndexChanged += (_, _) => { s.Layout = _layout.SelectedIndex == 1 ? "round" : "free"; UpdatePreview(); };
+        _rightPanel.Controls.Add(_layout);
         y += 44;
 
         var hint = new Label { Text = "Doble clic en un archivo para usarlo.\nArrastrá los elementos en el preview para moverlos.", Location = new Point(130, y), Size = new Size(280, 44), Font = new Font("Segoe UI", 8), ForeColor = Color.Gray };
@@ -490,6 +499,22 @@ public class ConfigForm : Form
         _titleShowNo.CheckedChanged += (_, _) => UpdateSelectedPlaced();
         _rightPanel.Controls.AddRange(new Control[] { _titleShowYes, _titleShowNo });
         y += 30;
+
+        // --- Layout: free positions vs ID-COOLING round window ---
+        AddRightLabel("Ventana:", 12, y);
+        _layout = new ComboBox
+        {
+            Location = new Point(130, y - 3),
+            Size = new Size(280, 24),
+            DropDownStyle = ComboBoxStyle.DropDownList,
+            BackColor = Color.FromArgb(24, 24, 34),
+            ForeColor = Color.White,
+        };
+        _layout.Items.AddRange(new object[] { "Normal (libre)", "Redonda (ID-COOLING)" });
+        _layout.SelectedIndex = s.Layout == "round" ? 1 : 0;
+        _layout.SelectedIndexChanged += (_, _) => { s.Layout = _layout.SelectedIndex == 1 ? "round" : "free"; UpdatePreview(); };
+        _rightPanel.Controls.Add(_layout);
+        y += 34;
 
         var hint = new Label
         {
@@ -996,11 +1021,12 @@ public class ConfigForm : Form
                 ? Measurements.Sample().ToDisplayString(settings.ShowCpu, settings.ShowGpu, settings.ShowRam,
                     settings.ShowClocks, settings.ShowFans, settings.ShowNames, settings.ShowDisk, settings.ShowNetwork)
                 : null;
-            var overlay = Measurements.BuildOverlay(settings.Elements, Measurements.Sample());
+            bool round = settings.Layout == "round";
+            var overlay = Measurements.BuildOverlay(settings.Elements, Measurements.Sample(), settings.Layout, w, h);
             if (overlay.Count > 0) sensorText = null;
             var jpeg = FrameRenderer.Render(w, h, $"PREVIEW rot={rot}", rot, bg, sensorText,
                 settings.TitleX, settings.TitleY, settings.SensorX, settings.SensorY, settings.ClockX, settings.ClockY,
-                overlay.Count > 0 ? overlay : null);
+                overlay.Count > 0 ? overlay : null, round);
 
             using var ms = new MemoryStream(jpeg);
             using var tmpImg = Image.FromStream(ms);

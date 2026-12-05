@@ -140,7 +140,9 @@ public static class PanelRunner
                     int rot = settings.Rotation != 0 ? settings.Rotation : b.RotationDegrees;
 
                     // Vendor-style placed elements take precedence over the legacy text block
-                    var overlay = Measurements.BuildOverlay(settings.Elements, snap ?? new SensorSnapshot());
+                    bool round = settings.Layout == "round";
+                    var overlay = Measurements.BuildOverlay(settings.Elements, snap ?? new SensorSnapshot(),
+                        settings.Layout, b.Width, b.Height);
                     if (overlay.Count > 0) sensorText = null;
 
                     SKBitmap? bg = frameBg;
@@ -153,7 +155,7 @@ public static class PanelRunner
 
                     var jpeg = FrameRenderer.Render(b.Width, b.Height, title, rot, bg, sensorText,
                         settings.TitleX, settings.TitleY, settings.SensorX, settings.SensorY, settings.ClockX, settings.ClockY,
-                        overlay.Count > 0 ? overlay : null);
+                        overlay.Count > 0 ? overlay : null, round);
                     b.PushFrame(jpeg);
                 }
                 catch (Exception ex) { /* silent */ }
