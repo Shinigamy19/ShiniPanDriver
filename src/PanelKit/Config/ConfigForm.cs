@@ -252,7 +252,7 @@ public class ConfigForm : Form
             int h = _isTx ? 1920 : 240;
             int rot = settings.Rotation;
 
-            _statusLabel.Text = $"img={settings.Image ?? "(none)"}\nrot={rot} mode={settings.Mode} exists={settings.Image != null && File.Exists(settings.Image)}";
+            _statusLabel.Text = $"tab={(_isTx ? "TX" : "FX")} img={settings.Image ?? "(none)"}\nrot={rot} (nud={(_isTx ? _txRotation.Value : _fxRotation.Value)}) mode={settings.Mode}";
 
             SKBitmap? bg = null;
             if (settings.Image != null && File.Exists(settings.Image))
