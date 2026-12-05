@@ -98,7 +98,8 @@ public class TrayApp : Form
     {
         var cfg = AppConfig.Load(_configPath);
         if (!File.Exists(_configPath)) cfg.Save(_configPath);
-        System.Diagnostics.Process.Start("notepad.exe", _configPath);
+        using var form = new ConfigForm(_configPath);
+        form.ShowDialog(this);
     }
 
     private void RunLoop(CancellationToken ct)
