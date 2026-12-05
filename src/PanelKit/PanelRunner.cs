@@ -74,7 +74,9 @@ public static class PanelRunner
         log ??= (msg) => { };
 
         SensorReader? sensors = null;
-        if (cfg.Tx.Mode == "sensors" || cfg.Tx.Mode == "combined" || cfg.Fx.Mode == "sensors" || cfg.Fx.Mode == "combined")
+        bool needSensors = cfg.Tx.Mode == "sensors" || cfg.Tx.Mode == "combined" || cfg.Fx.Mode == "sensors" || cfg.Fx.Mode == "combined"
+            || (cfg.Tx.Elements != null && cfg.Tx.Elements.Count > 0) || (cfg.Fx.Elements != null && cfg.Fx.Elements.Count > 0);
+        if (needSensors)
         {
             sensors = new SensorReader();
             sensors.Open();
@@ -137,6 +139,10 @@ public static class PanelRunner
                     string? sensorText = (settings.Mode == "sensors" || settings.Mode == "combined") ? snap?.ToDisplayString(settings.ShowCpu, settings.ShowGpu, settings.ShowRam, settings.ShowClocks, settings.ShowFans, settings.ShowNames, settings.ShowDisk, settings.ShowNetwork) : null;
                     int rot = settings.Rotation != 0 ? settings.Rotation : b.RotationDegrees;
 
+                    // Vendor-style placed elements take precedence over the legacy text block
+                    var overlay = Measurements.BuildOverlay(settings.Elements, snap ?? new SensorSnapshot());
+                    if (overlay.Count > 0) sensorText = null;
+
                     SKBitmap? bg = frameBg;
                     if (settings.Mode == "image" && settings.Image != null && File.Exists(settings.Image))
                     {
@@ -146,7 +152,8 @@ public static class PanelRunner
                     }
 
                     var jpeg = FrameRenderer.Render(b.Width, b.Height, title, rot, bg, sensorText,
-                        settings.TitleX, settings.TitleY, settings.SensorX, settings.SensorY, settings.ClockX, settings.ClockY);
+                        settings.TitleX, settings.TitleY, settings.SensorX, settings.SensorY, settings.ClockX, settings.ClockY,
+                        overlay.Count > 0 ? overlay : null);
                     b.PushFrame(jpeg);
                 }
                 catch (Exception ex) { /* silent */ }

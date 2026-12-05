@@ -46,10 +46,13 @@ public class ConfigForm : Form
     private CheckBox? _chkCpu, _chkGpu, _chkRam, _chkClocks, _chkFans, _chkNames, _chkDisk, _chkNet;
     private NumericUpDown? _titleX, _titleY, _sensorX, _sensorY, _clockX, _clockY;
     private TextBox? _deviceInfo;
+    private ListBox? _placedList;
+    private NumericUpDown? _placedX, _placedY;
 
     // Drag state
     private string? _dragElement;
     private int _dragOffsetX, _dragOffsetY;
+    private int _dragPlacedIndex = -1;
 
     public event Action? ConfigSaved;
 
@@ -86,6 +89,20 @@ public class ConfigForm : Form
         _preview.MouseDown += Preview_MouseDown;
         _preview.MouseMove += Preview_MouseMove;
         _preview.MouseUp += Preview_MouseUp;
+        _preview.AllowDrop = true;
+        _preview.DragEnter += (_, e) =>
+        {
+            if (e.Data != null && e.Data.GetDataPresent(DataFormats.Text))
+                e.Effect = DragDropEffects.Move;
+        };
+        _preview.DragDrop += (_, e) =>
+        {
+            if (e.Data == null || !e.Data.GetDataPresent(DataFormats.Text)) return;
+            if (e.Data.GetData(DataFormats.Text) is not string id) return;
+            if (Measurements.Find(id) == null) return;
+            var (ix, iy) = PictureBoxToImage(e.X, e.Y);
+            AddPlacedElement(id, ix, iy);
+        };
 
         // Right panel: settings
         _rightPanel.Location = new Point(720, 54);
@@ -202,6 +219,7 @@ public class ConfigForm : Form
         _chkCpu = _chkGpu = _chkRam = _chkClocks = _chkFans = _chkNames = _chkDisk = _chkNet = null;
         _titleX = _titleY = _sensorX = _sensorY = _clockX = _clockY = null;
         _deviceInfo = null;
+        _placedList = null; _placedX = null; _placedY = null;
 
         switch (_section)
         {
@@ -393,38 +411,64 @@ public class ConfigForm : Form
     {
         var s = Cur;
 
-        // --- Left: device info ---
-        AddSectionLabel(_leftPanel, "Información del dispositivo");
-        int y = 38;
-        string[][] info = _isTx
-            ? new[]
-            {
-                new[] { "Modelo", "VMAX TX916" },
-                new[] { "Resolución", "462 × 1920 px" },
-                new[] { "Conexión", "COM8 (DLS / Serial)" },
-                new[] { "Software", "Reflejo Vmax.Helper" },
-            }
-            : new[]
-            {
-                new[] { "Modelo", "ID-COOLING FX360" },
-                new[] { "Resolución", "240 × 240 px" },
-                new[] { "Conexión", "HID USB" },
-                new[] { "Software", "Protocolo propio (32-byte header)" },
-            };
-        foreach (var row in info)
+        // --- Left: measurement gallery (vendor-style tiles) ---
+        AddSectionLabel(_leftPanel, "Mediciones (arrastrá al preview)");
+        var gallery = new FlowLayoutPanel
         {
-            var k = new Label { Text = row[0], Location = new Point(12, y), Size = new Size(90, 20), ForeColor = Color.Gray };
-            var v = new Label { Text = row[1], Location = new Point(106, y), Size = new Size(136, 40), ForeColor = Color.White };
-            _leftPanel.Controls.AddRange(new Control[] { k, v });
-            y += 34;
-        }
+            Location = new Point(4, 32),
+            Size = new Size(242, 600),
+            AutoScroll = true,
+            BackColor = Color.FromArgb(24, 24, 34),
+            Padding = new Padding(4),
+        };
+        foreach (var m in Measurements.All)
+            gallery.Controls.Add(MakeMeasurementTile(m));
+        _leftPanel.Controls.Add(gallery);
 
-        // --- Right: status ---
-        AddSectionLabel(_rightPanel, "Estado");
+        // --- Right: placed elements + device info ---
+        AddSectionLabel(_rightPanel, "Elementos en pantalla");
+        _placedList = new ListBox
+        {
+            Location = new Point(8, 34),
+            Size = new Size(414, 170),
+            BackColor = Color.FromArgb(24, 24, 34),
+            ForeColor = Color.White,
+            BorderStyle = BorderStyle.FixedSingle,
+        };
+        _placedList.SelectedIndexChanged += (_, _) => LoadSelectedPlaced();
+        _rightPanel.Controls.Add(_placedList);
+
+        int y = 212;
+        AddRightLabel("X:", 12, y);
+        _placedX = MakeNum(60, y, -1, 9999, 0);
+        AddRightLabel("Y:", 170, y);
+        _placedY = MakeNum(215, y, -1, 9999, 0);
+        _placedX.ValueChanged += (_, _) => UpdateSelectedPlaced();
+        _placedY.ValueChanged += (_, _) => UpdateSelectedPlaced();
+        _rightPanel.Controls.AddRange(new Control[] { _placedX, _placedY });
+
+        var btnRemove = MakeButton("Quitar", 310, y, 110, 26);
+        btnRemove.Click += (_, _) => RemoveSelectedPlaced();
+        _rightPanel.Controls.Add(btnRemove);
+        y += 36;
+
+        var hint = new Label
+        {
+            Text = "Arrastrá una medición desde la izquierda\nsobre el preview para colocarla.\nSeleccioná una de la lista para moverla\no quitarla.",
+            Location = new Point(12, y),
+            Size = new Size(410, 64),
+            Font = new Font("Segoe UI", 8),
+            ForeColor = Color.Gray,
+        };
+        _rightPanel.Controls.Add(hint);
+        y += 74;
+
+        AddRightLabel("Dispositivo:", 12, y);
+        y += 24;
         _deviceInfo = new TextBox
         {
-            Location = new Point(8, 38),
-            Size = new Size(414, 180),
+            Location = new Point(8, y),
+            Size = new Size(414, 150),
             Multiline = true,
             ReadOnly = true,
             BackColor = Color.FromArgb(24, 24, 34),
@@ -434,6 +478,118 @@ public class ConfigForm : Form
             Text = BuildDiagnostics(),
         };
         _rightPanel.Controls.Add(_deviceInfo);
+
+        RefreshPlacedList();
+    }
+
+    private Panel MakeMeasurementTile(Measurement m)
+    {
+        var tile = new Panel
+        {
+            Size = new Size(108, 84),
+            Margin = new Padding(5),
+            BackColor = Color.FromArgb(45, 45, 60),
+            BorderStyle = BorderStyle.FixedSingle,
+            Cursor = Cursors.Hand,
+            AllowDrop = true,
+        };
+
+        var badge = new Label
+        {
+            Text = m.Badge,
+            Location = new Point(8, 8),
+            Size = new Size(92, 30),
+            Font = new Font("Segoe UI", 12, FontStyle.Bold),
+            ForeColor = Color.FromArgb(255, 190, 60),
+            TextAlign = ContentAlignment.MiddleCenter,
+            BackColor = Color.FromArgb(60, 60, 80),
+        };
+        var name = new Label
+        {
+            Text = m.Label,
+            Location = new Point(4, 44),
+            Size = new Size(100, 36),
+            Font = new Font("Segoe UI", 7.5f),
+            ForeColor = Color.FromArgb(210, 210, 220),
+            TextAlign = ContentAlignment.TopCenter,
+        };
+        tile.Controls.Add(badge);
+        tile.Controls.Add(name);
+
+        // Drag out of the gallery onto the preview
+        tile.MouseDown += (_, e) =>
+        {
+            if (e.Button == MouseButtons.Left)
+                tile.DoDragDrop(m.Id, DragDropEffects.Move);
+        };
+        // Fallback: double-click adds at a default position
+        tile.DoubleClick += (_, _) => AddPlacedElement(m.Id, 40, 80);
+
+        return tile;
+    }
+
+    private void RefreshPlacedList(int selectIndex = -1)
+    {
+        if (_placedList == null) return;
+        _placedList.Items.Clear();
+        foreach (var e in Cur.Elements)
+        {
+            var m = Measurements.Find(e.Id);
+            _placedList.Items.Add($"{m?.Label ?? e.Id}  ({e.X},{e.Y})");
+        }
+        if (selectIndex >= 0 && selectIndex < _placedList.Items.Count)
+            _placedList.SelectedIndex = selectIndex;
+        else if (_placedList.Items.Count > 0 && _placedList.SelectedIndex < 0)
+            _placedList.SelectedIndex = 0;
+    }
+
+    private void LoadSelectedPlaced()
+    {
+        if (_placedList == null || _placedX == null || _placedY == null) return;
+        int i = _placedList.SelectedIndex;
+        if (i < 0 || i >= Cur.Elements.Count) return;
+        var e = Cur.Elements[i];
+        _placedX.Value = Math.Max(-1, Math.Min(9999, e.X));
+        _placedY.Value = Math.Max(-1, Math.Min(9999, e.Y));
+    }
+
+    private void UpdateSelectedPlaced()
+    {
+        if (_placedList == null || _placedX == null || _placedY == null) return;
+        int i = _placedList.SelectedIndex;
+        if (i < 0 || i >= Cur.Elements.Count) return;
+        Cur.Elements[i].X = (int)_placedX.Value;
+        Cur.Elements[i].Y = (int)_placedY.Value;
+        var m = Measurements.Find(Cur.Elements[i].Id);
+        _placedList.Items[i] = $"{m?.Label ?? Cur.Elements[i].Id}  ({Cur.Elements[i].X},{Cur.Elements[i].Y})";
+        UpdatePreview();
+    }
+
+    private void AddPlacedElement(string id, int x, int y)
+    {
+        var existing = Cur.Elements.FindIndex(e => e.Id == id);
+        if (existing >= 0)
+        {
+            Cur.Elements[existing].X = x;
+            Cur.Elements[existing].Y = y;
+            RefreshPlacedList(existing);
+        }
+        else
+        {
+            Cur.Elements.Add(new PlacedElement { Id = id, X = x, Y = y });
+            RefreshPlacedList(Cur.Elements.Count - 1);
+        }
+        UpdatePreview();
+    }
+
+    private void RemoveSelectedPlaced()
+    {
+        if (_placedList == null) return;
+        int i = _placedList.SelectedIndex;
+        if (i < 0 || i >= Cur.Elements.Count) return;
+        Cur.Elements.RemoveAt(i);
+        RefreshPlacedList();
+        UpdatePreview();
     }
 
     private string BuildDiagnostics()
@@ -445,7 +601,8 @@ public class ConfigForm : Form
                $"Carpeta: {s.ImageFolder ?? "(ninguna)"}\r\n" +
                $"Brillo: {s.Brightness}  FPS: {s.Fps}  Rotación: {s.Rotation}°\r\n" +
                $"Slideshow: {s.SlideshowSeconds}s\r\n" +
-               $"Posiciones: título=({s.TitleX},{s.TitleY}) sensores=({s.SensorX},{s.SensorY}) reloj=({s.ClockX},{s.ClockY})";
+               $"Posiciones: título=({s.TitleX},{s.TitleY}) sensores=({s.SensorX},{s.SensorY}) reloj=({s.ClockX},{s.ClockY})\r\n" +
+               $"Elementos colocados: {s.Elements.Count}";
     }
 
     // ---------- Small control helpers ----------
@@ -580,21 +737,74 @@ public class ConfigForm : Form
     private void Preview_MouseDown(object? sender, MouseEventArgs e)
     {
         if (e.Button != MouseButtons.Left) return;
+
+        // Placed elements take priority (hit test in image coords)
+        var (ix, iy) = PictureBoxToImage(e.X, e.Y);
+        int hit = FindPlacedElementAt(ix, iy);
+        if (hit >= 0)
+        {
+            _dragPlacedIndex = hit;
+            _dragOffsetX = e.X - (int)(Cur.Elements[hit].X * PreviewScale() + PreviewOffset().offX);
+            _dragOffsetY = e.Y - (int)(Cur.Elements[hit].Y * PreviewScale() + PreviewOffset().offY);
+            return;
+        }
+
         var elem = FindNearestElement(e.X, e.Y);
         if (elem == null) return;
         _dragElement = elem;
         var (w, h) = GetPanelSize();
         var s = Cur;
         var (ex, ey) = GetElemPos(elem, s, w, h);
-        double scale = Math.Min((double)_preview.Width / w, (double)_preview.Height / h);
-        int offX = (int)((_preview.Width - w * scale) / 2);
-        int offY = (int)((_preview.Height - h * scale) / 2);
+        double scale = PreviewScale();
+        int offX = PreviewOffset().offX;
+        int offY = PreviewOffset().offY;
         _dragOffsetX = (int)(e.X - (ex * scale + offX));
         _dragOffsetY = (int)(e.Y - (ey * scale + offY));
     }
 
+    private double PreviewScale()
+    {
+        var (w, h) = GetPanelSize();
+        return Math.Min((double)_preview.Width / w, (double)_preview.Height / h);
+    }
+
+    private (int offX, int offY) PreviewOffset()
+    {
+        var (w, h) = GetPanelSize();
+        double scale = PreviewScale();
+        return ((int)((_preview.Width - w * scale) / 2), (int)((_preview.Height - h * scale) / 2));
+    }
+
+    private int FindPlacedElementAt(int ix, int iy)
+    {
+        var s = Cur;
+        for (int i = s.Elements.Count - 1; i >= 0; i--)
+        {
+            var e = s.Elements[i];
+            if (Math.Abs(ix - e.X) <= 70 && Math.Abs(iy - e.Y) <= 24)
+                return i;
+        }
+        return -1;
+    }
+
     private void Preview_MouseMove(object? sender, MouseEventArgs e)
     {
+        if (_dragPlacedIndex >= 0)
+        {
+            var (pix, piy) = PictureBoxToImage(e.X - _dragOffsetX, e.Y - _dragOffsetY);
+            var el = Cur.Elements[_dragPlacedIndex];
+            el.X = pix;
+            el.Y = piy;
+            if (_placedList != null && _placedList.SelectedIndex == _dragPlacedIndex)
+            {
+                if (_placedX != null) _placedX.Value = Math.Max(-1, Math.Min(9999, pix));
+                if (_placedY != null) _placedY.Value = Math.Max(-1, Math.Min(9999, piy));
+                var m = Measurements.Find(el.Id);
+                _placedList.Items[_dragPlacedIndex] = $"{m?.Label ?? el.Id}  ({el.X},{el.Y})";
+            }
+            UpdatePreview();
+            return;
+        }
         if (_dragElement == null) return;
         var (ix, iy) = PictureBoxToImage(e.X - _dragOffsetX, e.Y - _dragOffsetY);
         var s = Cur;
@@ -621,7 +831,11 @@ public class ConfigForm : Form
         UpdatePreview();
     }
 
-    private void Preview_MouseUp(object? sender, MouseEventArgs e) => _dragElement = null;
+    private void Preview_MouseUp(object? sender, MouseEventArgs e)
+    {
+        _dragElement = null;
+        _dragPlacedIndex = -1;
+    }
 
     // ---------- Preview ----------
 
@@ -664,8 +878,11 @@ public class ConfigForm : Form
             }
 
             string? sensorText = settings.Mode == "sensors" || settings.Mode == "combined" ? "CPU 45°C 30%\nGPU 50°C 0%\nRAM 13/15 GB" : null;
+            var overlay = Measurements.BuildOverlay(settings.Elements, Measurements.Sample());
+            if (overlay.Count > 0) sensorText = null;
             var jpeg = FrameRenderer.Render(w, h, $"PREVIEW rot={rot}", rot, bg, sensorText,
-                settings.TitleX, settings.TitleY, settings.SensorX, settings.SensorY, settings.ClockX, settings.ClockY);
+                settings.TitleX, settings.TitleY, settings.SensorX, settings.SensorY, settings.ClockX, settings.ClockY,
+                overlay.Count > 0 ? overlay : null);
 
             using var ms = new MemoryStream(jpeg);
             using var tmpImg = Image.FromStream(ms);

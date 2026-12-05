@@ -34,6 +34,15 @@ public class PanelSettings
     [JsonPropertyName("sensorY")] public int SensorY { get; set; } = -1;
     [JsonPropertyName("clockX")] public int ClockX { get; set; } = -1;
     [JsonPropertyName("clockY")] public int ClockY { get; set; } = -1;
+    // Placed measurement elements (vendor-style gallery drag & drop)
+    [JsonPropertyName("elements")] public List<PlacedElement> Elements { get; set; } = new();
+}
+
+public class PlacedElement
+{
+    [JsonPropertyName("id")] public string Id { get; set; } = "";
+    [JsonPropertyName("x")] public int X { get; set; }
+    [JsonPropertyName("y")] public int Y { get; set; }
 }
 
 public class AppConfig

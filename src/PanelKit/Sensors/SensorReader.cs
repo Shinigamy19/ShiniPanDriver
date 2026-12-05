@@ -12,6 +12,7 @@ public class SensorSnapshot
     public float CpuLoad { get; set; }
     public float CpuClock { get; set; }
     public float CpuFan { get; set; }
+    public float CpuPower { get; set; }
     public string GpuName { get; set; } = "";
     public float GpuTemp { get; set; }
     public float GpuLoad { get; set; }
@@ -19,6 +20,7 @@ public class SensorSnapshot
     public float GpuVramUsed { get; set; }
     public float GpuVramTotal { get; set; }
     public float GpuFan { get; set; }
+    public float GpuPower { get; set; }
     public float RamUsedGb { get; set; }
     public float RamTotalGb { get; set; }
     public float DiskUsedGb { get; set; }
@@ -110,6 +112,8 @@ public class SensorReader : IDisposable
                         }
                         if (s.SensorType == SensorType.Load && (s.Name == "CPU Total" || s.Name.Contains("Total")))
                             snap.CpuLoad = s.Value ?? snap.CpuLoad;
+                        if (s.SensorType == SensorType.Power && (s.Name.Contains("Package") || s.Name.Contains("Total")))
+                            snap.CpuPower = s.Value ?? snap.CpuPower;
                         if (s.SensorType == SensorType.Clock && s.Name.Contains("Core") && snap.CpuClock <= 0)
                             snap.CpuClock = s.Value ?? 0;
                     }
@@ -129,6 +133,8 @@ public class SensorReader : IDisposable
                             snap.GpuVramUsed = s.Value ?? 0;
                         if (s.SensorType == SensorType.SmallData && s.Name.Contains("Memory Total"))
                             snap.GpuVramTotal = s.Value ?? 0;
+                        if (s.SensorType == SensorType.Power && (s.Name.Contains("Total") || s.Name.Contains("Package") || s.Name.Contains("Board")))
+                            snap.GpuPower = s.Value ?? snap.GpuPower;
                     }
                 }
                 if (hw.HardwareType == HardwareType.Memory)
