@@ -7,16 +7,53 @@ namespace PanelKit.Sensors;
 
 public class SensorSnapshot
 {
+    // CPU
+    public string CpuName { get; set; } = "";
     public float CpuTemp { get; set; }
     public float CpuLoad { get; set; }
+    public float CpuClock { get; set; }
+    // GPU
+    public string GpuName { get; set; } = "";
     public float GpuTemp { get; set; }
     public float GpuLoad { get; set; }
+    public float GpuClock { get; set; }
+    public float GpuVramUsed { get; set; }
+    public float GpuVramTotal { get; set; }
+    // RAM
     public float RamUsedGb { get; set; }
     public float RamTotalGb { get; set; }
+    // Fans
+    public float CpuFan { get; set; }
+    public float GpuFan { get; set; }
+    // Time
     public DateTime Time { get; set; } = DateTime.Now;
 
-    public override string ToString() =>
-        $"CPU {CpuTemp:F0}°C {CpuLoad:F0}% | GPU {GpuTemp:F0}°C {GpuLoad:F0}% | RAM {RamUsedGb:F1}/{RamTotalGb:F1} GB";
+    public string ToDisplayString(bool showCpu = true, bool showGpu = true, bool showRam = true, bool showClocks = false, bool showFans = false, bool showNames = true)
+    {
+        var lines = new List<string>();
+        if (showCpu)
+        {
+            if (showNames && !string.IsNullOrEmpty(CpuName)) lines.Add($"CPU: {CpuName}");
+            lines.Add($"  {CpuTemp:F0}°C  {CpuLoad:F0}%");
+            if (showClocks && CpuClock > 0) lines.Add($"  Clock: {CpuClock:F0} MHz");
+            if (showFans && CpuFan > 0) lines.Add($"  Fan: {CpuFan:F0} RPM");
+        }
+        if (showGpu)
+        {
+            if (showNames && !string.IsNullOrEmpty(GpuName)) lines.Add($"GPU: {GpuName}");
+            lines.Add($"  {GpuTemp:F0}°C  {GpuLoad:F0}%");
+            if (GpuVramTotal > 0) lines.Add($"  VRAM: {GpuVramUsed:F1}/{GpuVramTotal:F1} GB");
+            if (showClocks && GpuClock > 0) lines.Add($"  Clock: {GpuClock:F0} MHz");
+            if (showFans && GpuFan > 0) lines.Add($"  Fan: {GpuFan:F0} RPM");
+        }
+        if (showRam)
+        {
+            lines.Add($"RAM: {RamUsedGb:F1}/{RamTotalGb:F1} GB");
+        }
+        return string.Join("\n", lines);
+    }
+
+    public override string ToString() => ToDisplayString(showCpu: true, showGpu: true, showRam: true, showClocks: true, showFans: true);
 }
 
 public class SensorReader : IDisposable
@@ -31,6 +68,7 @@ public class SensorReader : IDisposable
             IsCpuEnabled = true,
             IsGpuEnabled = true,
             IsMemoryEnabled = true,
+            IsMotherboardEnabled = true,
         };
     }
 
@@ -43,7 +81,7 @@ public class SensorReader : IDisposable
     public SensorSnapshot Read()
     {
         var snap = new SensorSnapshot();
-        if (!_opened) { _computer.Open(); _opened = true; }
+        if (!_opened) { try { _computer.Open(); _opened = true; } catch { } }
         try
         {
             foreach (var hw in _computer.Hardware)
@@ -53,42 +91,77 @@ public class SensorReader : IDisposable
 
                 if (hw.HardwareType == HardwareType.Cpu)
                 {
+                    snap.CpuName = hw.Name;
                     foreach (var s in hw.Sensors)
                     {
                         if (s.SensorType == SensorType.Temperature)
                         {
-                            if (snap.CpuTemp <= 0 || s.Name.Contains("Package") || s.Name.Contains("Tctl") || s.Name.Contains("Tdie"))
+                            if (snap.CpuTemp <= 0 || s.Name.Contains("Package") || s.Name.Contains("Tctl") || s.Name.Contains("Tdie") || s.Name.Contains("Core"))
                                 snap.CpuTemp = s.Value ?? snap.CpuTemp;
                         }
                         if (s.SensorType == SensorType.Load && (s.Name == "CPU Total" || s.Name.Contains("Total")))
                             snap.CpuLoad = s.Value ?? snap.CpuLoad;
+                        if (s.SensorType == SensorType.Clock && s.Name.Contains("Core") && snap.CpuClock <= 0)
+                            snap.CpuClock = s.Value ?? 0;
                     }
+                    // fan from sub-hardware (motherboard)
                 }
                 if (hw.HardwareType == HardwareType.GpuNvidia || hw.HardwareType == HardwareType.GpuAmd || hw.HardwareType == HardwareType.GpuIntel)
                 {
+                    snap.GpuName = hw.Name;
                     foreach (var s in hw.Sensors)
                     {
-                        if (s.SensorType == SensorType.Temperature) snap.GpuTemp = s.Value ?? 0;
-                        if (s.SensorType == SensorType.Load && (s.Name == "GPU Core" || s.Name == "D3D 3D")) snap.GpuLoad = s.Value ?? 0;
+                        if (s.SensorType == SensorType.Temperature && snap.GpuTemp <= 0)
+                            snap.GpuTemp = s.Value ?? 0;
+                        if (s.SensorType == SensorType.Load && (s.Name == "GPU Core" || s.Name == "D3D 3D" || s.Name.Contains("Core")))
+                            snap.GpuLoad = s.Value ?? snap.GpuLoad;
+                        if (s.SensorType == SensorType.Clock && s.Name.Contains("Core") && snap.GpuClock <= 0)
+                            snap.GpuClock = s.Value ?? 0;
+                        if (s.SensorType == SensorType.SmallData && s.Name.Contains("Memory Used"))
+                            snap.GpuVramUsed = s.Value ?? 0;
+                        if (s.SensorType == SensorType.SmallData && s.Name.Contains("Memory Total"))
+                            snap.GpuVramTotal = s.Value ?? 0;
                     }
                 }
                 if (hw.HardwareType == HardwareType.Memory)
                 {
                     foreach (var s in hw.Sensors)
                     {
-                        if (s.SensorType == SensorType.Load && s.Name == "Memory") snap.RamUsedGb = (s.Value ?? 0) / 100f * (snap.RamTotalGb > 0 ? snap.RamTotalGb : 16f);
-                        if (s.SensorType == SensorType.Data && s.Name == "Memory Used") snap.RamUsedGb = (s.Value ?? 0);
-                        if (s.SensorType == SensorType.Data && s.Name == "Memory Available") { /* compute total */ }
+                        if (s.SensorType == SensorType.Load && s.Name == "Memory")
+                            snap.RamUsedGb = (s.Value ?? 0) / 100f * (snap.RamTotalGb > 0 ? snap.RamTotalGb : 16f);
+                        if (s.SensorType == SensorType.Data && s.Name.Contains("Used"))
+                            snap.RamUsedGb = s.Value ?? snap.RamUsedGb;
+                    }
+                }
+                if (hw.HardwareType == HardwareType.Motherboard)
+                {
+                    foreach (var s in hw.Sensors)
+                    {
+                        if (s.SensorType == SensorType.Fan && s.Name.Contains("CPU"))
+                            snap.CpuFan = s.Value ?? 0;
+                    }
+                    foreach (var sub in hw.SubHardware)
+                    {
+                        foreach (var s in sub.Sensors)
+                        {
+                            if (s.SensorType == SensorType.Fan && s.Name.Contains("CPU"))
+                                snap.CpuFan = s.Value ?? snap.CpuFan;
+                            if (s.SensorType == SensorType.Fan && s.Name.Contains("GPU"))
+                                snap.GpuFan = s.Value ?? snap.GpuFan;
+                        }
                     }
                 }
             }
-            // total RAM from OS
+
+            // Total RAM from OS
             try
             {
                 var ci = new Microsoft.VisualBasic.Devices.ComputerInfo();
                 snap.RamTotalGb = ci.TotalPhysicalMemory / (1024f * 1024f * 1024f);
             }
-            catch { snap.RamTotalGb = 16f; }
+            catch { if (snap.RamTotalGb <= 0) snap.RamTotalGb = 16f; }
+            if (snap.RamUsedGb <= 0 && snap.RamTotalGb > 0)
+                snap.RamUsedGb = snap.RamTotalGb * 0.5f; // fallback
         }
         catch { }
         snap.Time = DateTime.Now;

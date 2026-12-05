@@ -5,7 +5,8 @@ namespace PanelKit.Rendering;
 
 public static class FrameRenderer
 {
-    public static byte[] Render(int width, int height, string title = "PANELKIT", int rotationDeg = 0, SKBitmap? background = null, string? sensorText = null)
+    public static byte[] Render(int width, int height, string title = "PANELKIT", int rotationDeg = 0, SKBitmap? background = null, string? sensorText = null,
+        int titleX = -1, int titleY = -1, int sensorX = -1, int sensorY = -1, int clockX = -1, int clockY = -1)
     {
         var info = new SKImageInfo(width, height, SKColorType.Bgra8888, SKAlphaType.Premul);
         using var bmp = new SKBitmap(info);
@@ -35,26 +36,33 @@ public static class FrameRenderer
             }
 
             using var p2 = new SKPaint { IsAntialias = true };
+            int tx = titleX >= 0 ? titleX : 24;
+            int ty = titleY >= 0 ? titleY : Math.Max(40, height / 8);
+            int sx = sensorX >= 0 ? sensorX : 24;
+            int sy = sensorY >= 0 ? sensorY : Math.Max(120, height / 2);
+            int cx = clockX >= 0 ? clockX : 24;
+            int cy = clockY >= 0 ? clockY : Math.Max(80, height / 4);
+
             p2.Color = SKColors.White;
             using (var f = new SKFont(SKTypeface.Default, Math.Max(24, width / 16)))
-                c.DrawText("PANELKIT", 24, Math.Max(40, height / 8), SKTextAlign.Left, f, p2);
+                c.DrawText("PANELKIT", tx, ty, SKTextAlign.Left, f, p2);
 
             p2.Color = SKColors.White;
             using (var f = new SKFont(SKTypeface.Default, Math.Max(18, width / 24)))
-                c.DrawText(title, 24, Math.Max(80, height / 4), SKTextAlign.Left, f, p2);
+                c.DrawText(title, cx, cy, SKTextAlign.Left, f, p2);
 
             p2.Color = SKColors.White;
             using (var f = new SKFont(SKTypeface.Default, Math.Max(16, width / 32)))
-                c.DrawText(DateTime.Now.ToString("HH:mm:ss"), 24, Math.Max(120, height / 2), SKTextAlign.Left, f, p2);
+                c.DrawText(DateTime.Now.ToString("HH:mm:ss"), sx, sy, SKTextAlign.Left, f, p2);
 
             if (!string.IsNullOrEmpty(sensorText))
             {
                 p2.Color = new SKColor(100, 255, 100);
-                int y = Math.Max(160, height / 2 + 40);
+                int y = sy + Math.Max(20, width / 30);
                 foreach (var line in sensorText.Split('\n'))
                 {
                     using var f = new SKFont(SKTypeface.Default, Math.Max(14, width / 40));
-                    c.DrawText(line, 24, y, SKTextAlign.Left, f, p2);
+                    c.DrawText(line, sx, y, SKTextAlign.Left, f, p2);
                     y += Math.Max(20, width / 30);
                 }
             }

@@ -91,7 +91,9 @@ public static class PanelRunner
                 try
                 {
                     var settings = b.Name.StartsWith("TX") ? cfg.Tx : cfg.Fx;
-                    string? sensorText = (settings.Mode == "sensors" || settings.Mode == "combined") ? snap?.ToString() : null;
+                    string? sensorText = (settings.Mode == "sensors" || settings.Mode == "combined")
+                        ? snap?.ToDisplayString(settings.ShowCpu, settings.ShowGpu, settings.ShowRam, settings.ShowClocks, settings.ShowFans, settings.ShowNames)
+                        : null;
                     int rot = settings.Rotation != 0 ? settings.Rotation : b.RotationDegrees;
                     SKBitmap? bg = frameBg;
                     if (settings.Mode == "image" && settings.Image != null && File.Exists(settings.Image))
@@ -100,7 +102,8 @@ public static class PanelRunner
                         if (ext != ".gif" && ext != ".mp4" && ext != ".avi" && ext != ".mkv" && ext != ".mov" && ext != ".webm")
                             bg = SKBitmap.Decode(settings.Image);
                     }
-                    var jpeg = FrameRenderer.Render(b.Width, b.Height, title, rot, bg, sensorText);
+                    var jpeg = FrameRenderer.Render(b.Width, b.Height, title, rot, bg, sensorText,
+                        settings.TitleX, settings.TitleY, settings.SensorX, settings.SensorY, settings.ClockX, settings.ClockY);
                     b.PushFrame(jpeg);
                 }
                 catch (Exception ex) { /* silent */ }

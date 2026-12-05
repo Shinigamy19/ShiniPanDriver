@@ -18,6 +18,20 @@ public class PanelSettings
     [JsonPropertyName("imageFolder")] public string? ImageFolder { get; set; }
     [JsonPropertyName("imageFit")] public string Fit { get; set; } = "contain"; // cover | contain
     [JsonPropertyName("slideshowSeconds")] public int SlideshowSeconds { get; set; } = 0;
+    // Sensor display options
+    [JsonPropertyName("showCpu")] public bool ShowCpu { get; set; } = true;
+    [JsonPropertyName("showGpu")] public bool ShowGpu { get; set; } = true;
+    [JsonPropertyName("showRam")] public bool ShowRam { get; set; } = true;
+    [JsonPropertyName("showClocks")] public bool ShowClocks { get; set; } = true;
+    [JsonPropertyName("showFans")] public bool ShowFans { get; set; } = false;
+    [JsonPropertyName("showNames")] public bool ShowNames { get; set; } = true;
+    // Element positions (-1 = auto/default)
+    [JsonPropertyName("titleX")] public int TitleX { get; set; } = -1;
+    [JsonPropertyName("titleY")] public int TitleY { get; set; } = -1;
+    [JsonPropertyName("sensorX")] public int SensorX { get; set; } = -1;
+    [JsonPropertyName("sensorY")] public int SensorY { get; set; } = -1;
+    [JsonPropertyName("clockX")] public int ClockX { get; set; } = -1;
+    [JsonPropertyName("clockY")] public int ClockY { get; set; } = -1;
 }
 
 public class AppConfig

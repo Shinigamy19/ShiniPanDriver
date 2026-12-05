@@ -29,6 +29,8 @@ public class ConfigForm : Form
     private NumericUpDown _txTitleX = new(), _txTitleY = new();
     private NumericUpDown _txSensorX = new(), _txSensorY = new();
     private NumericUpDown _txClockX = new(), _txClockY = new();
+    private CheckBox _txShowCpu = new(), _txShowGpu = new(), _txShowRam = new();
+    private CheckBox _txShowClocks = new(), _txShowFans = new(), _txShowNames = new();
 
     // FX controls
     private ComboBox _fxMode = new();
@@ -41,6 +43,8 @@ public class ConfigForm : Form
     private NumericUpDown _fxTitleX = new(), _fxTitleY = new();
     private NumericUpDown _fxSensorX = new(), _fxSensorY = new();
     private NumericUpDown _fxClockX = new(), _fxClockY = new();
+    private CheckBox _fxShowCpu = new(), _fxShowGpu = new(), _fxShowRam = new();
+    private CheckBox _fxShowClocks = new(), _fxShowFans = new(), _fxShowNames = new();
 
     private TabControl _tabs = new();
 
@@ -141,7 +145,24 @@ public class ConfigForm : Form
         var ss = new NumericUpDown { Location = new Point(x + 130, y), Size = new Size(70, 24), Minimum = 0, Maximum = 60, Value = s.SlideshowSeconds };
         page.Controls.Add(ss);
         if (isTx) _txSlideshow = ss; else _fxSlideshow = ss;
-        y += 35;
+        y += 30;
+
+        // Sensor display options
+        AddLabel(page, "Sensores a mostrar:", x, y, bold: true);
+        y += 20;
+        var chkCpu = new CheckBox { Text = "CPU", Location = new Point(x + 10, y), Size = new Size(60, 20), Checked = s.ShowCpu };
+        var chkGpu = new CheckBox { Text = "GPU", Location = new Point(x + 80, y), Size = new Size(60, 20), Checked = s.ShowGpu };
+        var chkRam = new CheckBox { Text = "RAM", Location = new Point(x + 150, y), Size = new Size(60, 20), Checked = s.ShowRam };
+        page.Controls.Add(chkCpu); page.Controls.Add(chkGpu); page.Controls.Add(chkRam);
+        if (isTx) { _txShowCpu = chkCpu; _txShowGpu = chkGpu; _txShowRam = chkRam; }
+        else { _fxShowCpu = chkCpu; _fxShowGpu = chkGpu; _fxShowRam = chkRam; }
+        y += 22;
+        var chkClocks = new CheckBox { Text = "Clocks", Location = new Point(x + 10, y), Size = new Size(70, 20), Checked = s.ShowClocks };
+        var chkFans = new CheckBox { Text = "Fans", Location = new Point(x + 90, y), Size = new Size(60, 20), Checked = s.ShowFans };
+        var chkNames = new CheckBox { Text = "Nombres", Location = new Point(x + 160, y), Size = new Size(80, 20), Checked = s.ShowNames };
+        page.Controls.Add(chkClocks); page.Controls.Add(chkFans); page.Controls.Add(chkNames);
+        if (isTx) { _txShowClocks = chkClocks; _txShowFans = chkFans; _txShowNames = chkNames; }
+        else { _fxShowClocks = chkClocks; _fxShowFans = chkFans; _fxShowNames = chkNames; }
 
         // Positions
         AddLabel(page, "Posiciones (X,Y):", x, y, bold: true);
@@ -251,6 +272,12 @@ public class ConfigForm : Form
         SensorY = (int)_txSensorY.Value,
         ClockX = (int)_txClockX.Value,
         ClockY = (int)_txClockY.Value,
+        ShowCpu = _txShowCpu.Checked,
+        ShowGpu = _txShowGpu.Checked,
+        ShowRam = _txShowRam.Checked,
+        ShowClocks = _txShowClocks.Checked,
+        ShowFans = _txShowFans.Checked,
+        ShowNames = _txShowNames.Checked,
     };
 
     private PanelSettings GetCurrentFxSettings() => new PanelSettings
@@ -268,6 +295,12 @@ public class ConfigForm : Form
         SensorY = (int)_fxSensorY.Value,
         ClockX = (int)_fxClockX.Value,
         ClockY = (int)_fxClockY.Value,
+        ShowCpu = _fxShowCpu.Checked,
+        ShowGpu = _fxShowGpu.Checked,
+        ShowRam = _fxShowRam.Checked,
+        ShowClocks = _fxShowClocks.Checked,
+        ShowFans = _fxShowFans.Checked,
+        ShowNames = _fxShowNames.Checked,
     };
 
     private void Save()
