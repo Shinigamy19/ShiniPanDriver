@@ -1,6 +1,8 @@
 using System;
+using System.Collections.Generic;
 using System.Drawing;
 using System.IO;
+using System.Linq;
 using System.Windows.Forms;
 using SkiaSharp;
 using PanelKit.Config;
@@ -12,43 +14,38 @@ public class ConfigForm : Form
 {
     private readonly string _configPath;
     private AppConfig _config;
+    private PanelSettings _tx;
+    private PanelSettings _fx;
+    private bool _isTx = true;
+    private string _section = "media";
 
-    // Preview
+    // Layout panels
+    private readonly Panel _leftPanel = new();
+    private readonly Panel _rightPanel = new();
     private readonly PictureBox _preview = new();
     private readonly Label _statusLabel = new();
-    private bool _isTx = true;
 
-    // TX controls
-    private ComboBox _txMode = new();
-    private TextBox _txImage = new();
-    private TextBox _txFolder = new();
-    private TrackBar _txBrightness = new();
-    private NumericUpDown _txFps = new();
-    private NumericUpDown _txRotation = new();
-    private NumericUpDown _txSlideshow = new();
-    private NumericUpDown _txTitleX = new(), _txTitleY = new();
-    private NumericUpDown _txSensorX = new(), _txSensorY = new();
-    private NumericUpDown _txClockX = new(), _txClockY = new();
-    private CheckBox _txShowCpu = new(), _txShowGpu = new(), _txShowRam = new();
-    private CheckBox _txShowClocks = new(), _txShowFans = new(), _txShowNames = new();
-    private CheckBox _txShowDisk = new(), _txShowNet = new();
+    // Top bar
+    private readonly Button _btnTx = new();
+    private readonly Button _btnFx = new();
+    private readonly Button _btnMedia = new();
+    private readonly Button _btnSensor = new();
+    private readonly Button _btnSlide = new();
+    private readonly Button _btnDevice = new();
 
-    // FX controls
-    private ComboBox _fxMode = new();
-    private TextBox _fxImage = new();
-    private TextBox _fxFolder = new();
-    private TrackBar _fxBrightness = new();
-    private NumericUpDown _fxFps = new();
-    private NumericUpDown _fxRotation = new();
-    private NumericUpDown _fxSlideshow = new();
-    private NumericUpDown _fxTitleX = new(), _fxTitleY = new();
-    private NumericUpDown _fxSensorX = new(), _fxSensorY = new();
-    private NumericUpDown _fxClockX = new(), _fxClockY = new();
-    private CheckBox _fxShowCpu = new(), _fxShowGpu = new(), _fxShowRam = new();
-    private CheckBox _fxShowClocks = new(), _fxShowFans = new(), _fxShowNames = new();
-    private CheckBox _fxShowDisk = new(), _fxShowNet = new();
-
-    private TabControl _tabs = new();
+    // Active controls (rebuilt per section/device)
+    private ComboBox? _mode;
+    private TextBox? _imageBox;
+    private TextBox? _folderBox;
+    private ListBox? _fileList;
+    private TrackBar? _brightness;
+    private Label? _brightnessValue;
+    private NumericUpDown? _fps;
+    private NumericUpDown? _rotation;
+    private NumericUpDown? _interval;
+    private CheckBox? _chkCpu, _chkGpu, _chkRam, _chkClocks, _chkFans, _chkNames, _chkDisk, _chkNet;
+    private NumericUpDown? _titleX, _titleY, _sensorX, _sensorY, _clockX, _clockY;
+    private TextBox? _deviceInfo;
 
     // Drag state
     private string? _dragElement;
@@ -56,200 +53,486 @@ public class ConfigForm : Form
 
     public event Action? ConfigSaved;
 
+    private PanelSettings Cur => _isTx ? _tx : _fx;
+
     public ConfigForm(string configPath)
     {
         _configPath = configPath;
         _config = AppConfig.Load(configPath);
+        _tx = _config.Tx ?? new PanelSettings();
+        _fx = _config.Fx ?? new PanelSettings();
 
         Text = "PanelKit - Editor de Pantallas";
-        Size = new Size(920, 680);
+        Size = new Size(1160, 770);
         FormBorderStyle = FormBorderStyle.FixedSingle;
         MaximizeBox = false;
         StartPosition = FormStartPosition.CenterScreen;
-        BackColor = Color.FromArgb(30, 30, 40);
+        BackColor = Color.FromArgb(24, 24, 32);
         ForeColor = Color.White;
+        Font = new Font("Segoe UI", 9);
 
-        // --- Left panel: settings ---
-        var leftPanel = new Panel { Location = new Point(10, 10), Size = new Size(480, 620), BackColor = Color.FromArgb(40, 40, 55) };
+        BuildTopBar();
 
-        _tabs = new TabControl { Location = new Point(5, 5), Size = new Size(470, 560), BackColor = Color.FromArgb(40, 40, 55) };
-        _tabs.TabPages.Add(BuildTab("TX916 Gabinete", _config.Tx, true));
-        _tabs.TabPages.Add(BuildTab("FX360 Water", _config.Fx, false));
-        _tabs.SelectedIndexChanged += (_, _) => { _isTx = _tabs.SelectedIndex == 0; UpdatePreview(); };
-        leftPanel.Controls.Add(_tabs);
+        // Left panel: file/list browser
+        _leftPanel.Location = new Point(10, 54);
+        _leftPanel.Size = new Size(250, 640);
+        _leftPanel.BackColor = Color.FromArgb(32, 32, 44);
 
-        // --- Right panel: preview ---
-        var rightPanel = new Panel { Location = new Point(500, 10), Size = new Size(400, 620), BackColor = Color.FromArgb(40, 40, 55) };
-        var previewTitle = new Label { Text = "Vista Previa", Location = new Point(10, 5), Size = new Size(380, 24), Font = new Font("Segoe UI", 12, FontStyle.Bold), ForeColor = Color.White };
-        _preview = new PictureBox { Location = new Point(10, 35), Size = new Size(380, 440), BorderStyle = BorderStyle.None, SizeMode = PictureBoxSizeMode.Zoom, BackColor = Color.Black };
+        // Center: preview
+        _preview.Location = new Point(270, 54);
+        _preview.Size = new Size(440, 640);
+        _preview.SizeMode = PictureBoxSizeMode.Zoom;
+        _preview.BackColor = Color.Black;
         _preview.MouseDown += Preview_MouseDown;
         _preview.MouseMove += Preview_MouseMove;
         _preview.MouseUp += Preview_MouseUp;
 
-        var btnRefresh = new Button { Text = "Actualizar", Location = new Point(10, 485), Size = new Size(120, 30), BackColor = Color.FromArgb(60, 60, 80), ForeColor = Color.White, FlatStyle = FlatStyle.Flat };
-        btnRefresh.Click += (_, _) => UpdatePreview();
-        var hint = new Label { Text = "Arrastrá los elementos en el preview para moverlos", Location = new Point(10, 520), Size = new Size(380, 20), Font = new Font("Segoe UI", 8), ForeColor = Color.Gray };
-        _statusLabel = new Label { Text = "", Location = new Point(10, 545), Size = new Size(380, 40), Font = new Font("Consolas", 8), ForeColor = Color.FromArgb(255, 100, 100) };
+        // Right panel: settings
+        _rightPanel.Location = new Point(720, 54);
+        _rightPanel.Size = new Size(430, 640);
+        _rightPanel.BackColor = Color.FromArgb(32, 32, 44);
 
-        rightPanel.Controls.AddRange(new Control[] { previewTitle, _preview, btnRefresh, hint, _statusLabel });
+        // Bottom status bar
+        var statusBar = new Panel { Location = new Point(0, 700), Size = new Size(1160, 60), BackColor = Color.FromArgb(16, 16, 22) };
+        _statusLabel = new Label { Text = "", Location = new Point(10, 8), Size = new Size(1140, 44), Font = new Font("Consolas", 9), ForeColor = Color.FromArgb(120, 200, 120) };
+        statusBar.Controls.Add(_statusLabel);
 
-        // --- Bottom buttons ---
-        var btnPanel = new Panel { Location = new Point(10, 635), Size = new Size(900, 40), BackColor = Color.FromArgb(30, 30, 40) };
-        var btnSave = new Button { Text = "Guardar y aplicar", Location = new Point(600, 5), Size = new Size(140, 30), BackColor = Color.FromArgb(0, 120, 215), ForeColor = Color.White, FlatStyle = FlatStyle.Flat, Font = new Font("Segoe UI", 9, FontStyle.Bold) };
-        var btnCancel = new Button { Text = "Cancelar", Location = new Point(750, 5), Size = new Size(90, 30), BackColor = Color.FromArgb(80, 80, 90), ForeColor = Color.White, FlatStyle = FlatStyle.Flat };
-        btnSave.Click += (_, _) => Save();
-        btnCancel.Click += (_, _) => Close();
-        btnPanel.Controls.AddRange(new Control[] { btnSave, btnCancel });
+        Controls.AddRange(new Control[] { _leftPanel, _preview, _rightPanel, statusBar });
 
-        Controls.AddRange(new Control[] { leftPanel, rightPanel, btnPanel });
-
+        SetSection("media");
         UpdatePreview();
     }
 
-    private TabPage BuildTab(string title, PanelSettings s, bool isTx)
+    // ---------- Top bar ----------
+
+    private void BuildTopBar()
     {
-        var page = new TabPage(title) { BackColor = Color.FromArgb(40, 40, 55) };
-        int x = 10, y = 10;
+        var topBar = new Panel { Location = new Point(0, 0), Size = new Size(1160, 46), BackColor = Color.FromArgb(16, 16, 22) };
 
-        // --- Media group ---
-        var gMedia = new GroupBox { Text = "Media", Location = new Point(x, y), Size = new Size(450, 140), ForeColor = Color.White };
-        y = 22;
-        AddLabel(gMedia, "Modo:", 10, y);
-        var mode = new ComboBox { Location = new Point(140, y), Size = new Size(130, 24), DropDownStyle = ComboBoxStyle.DropDownList, BackColor = Color.FromArgb(60, 60, 75), ForeColor = Color.White };
-        mode.Items.AddRange(new object[] { "image", "sensors", "combined", "clock" });
-        mode.SelectedItem = s.Mode ?? "image";
-        mode.SelectedIndexChanged += (_, _) => UpdatePreview();
-        gMedia.Controls.Add(mode);
-        if (isTx) _txMode = mode; else _fxMode = mode;
-        y += 28;
+        var title = new Label { Text = "PanelKit Editor", Location = new Point(10, 13), Size = new Size(130, 22), Font = new Font("Segoe UI", 10, FontStyle.Bold), ForeColor = Color.White };
+        topBar.Controls.Add(title);
 
-        AddLabel(gMedia, "Imagen:", 10, y);
-        var img = new TextBox { Location = new Point(140, y), Size = new Size(240, 24), Text = s.Image ?? "", BackColor = Color.FromArgb(60, 60, 75), ForeColor = Color.White };
-        var browse = new Button { Text = "📁", Location = new Point(375, y - 2), Size = new Size(35, 28), FlatStyle = FlatStyle.Flat, BackColor = Color.FromArgb(60, 60, 80), ForeColor = Color.White };
-        browse.Click += (_, _) => BrowseImage(img);
-        img.TextChanged += (_, _) => UpdatePreview();
-        gMedia.Controls.Add(img); gMedia.Controls.Add(browse);
-        if (isTx) _txImage = img; else _fxImage = img;
-        y += 28;
+        // Device selector
+        StyleSectionButton(_btnTx, "TX916 Gabinete", 150, 9, 140);
+        StyleSectionButton(_btnFx, "FX360 Water", 295, 9, 130);
+        _btnTx.Click += (_, _) => SetDevice(true);
+        _btnFx.Click += (_, _) => SetDevice(false);
+        topBar.Controls.AddRange(new Control[] { _btnTx, _btnFx });
 
-        AddLabel(gMedia, "Carpeta slides:", 10, y);
-        var folder = new TextBox { Location = new Point(140, y), Size = new Size(240, 24), Text = s.ImageFolder ?? "", BackColor = Color.FromArgb(60, 60, 75), ForeColor = Color.White };
-        var browseF = new Button { Text = "📁", Location = new Point(375, y - 2), Size = new Size(35, 28), FlatStyle = FlatStyle.Flat, BackColor = Color.FromArgb(60, 60, 80), ForeColor = Color.White };
-        browseF.Click += (_, _) => BrowseFolder(folder);
-        folder.TextChanged += (_, _) => UpdatePreview();
-        gMedia.Controls.Add(folder); gMedia.Controls.Add(browseF);
-        if (isTx) _txFolder = folder; else _fxFolder = folder;
-        y += 28;
+        // Section selector
+        StyleSectionButton(_btnMedia, "Media", 450, 9, 85);
+        StyleSectionButton(_btnSensor, "Sensor", 540, 9, 85);
+        StyleSectionButton(_btnSlide, "SlideShow", 630, 9, 95);
+        StyleSectionButton(_btnDevice, "Device", 730, 9, 85);
+        _btnMedia.Click += (_, _) => SetSection("media");
+        _btnSensor.Click += (_, _) => SetSection("sensor");
+        _btnSlide.Click += (_, _) => SetSection("slideshow");
+        _btnDevice.Click += (_, _) => SetSection("device");
+        topBar.Controls.AddRange(new Control[] { _btnMedia, _btnSensor, _btnSlide, _btnDevice });
 
-        AddLabel(gMedia, "Intervalo (s):", 10, y);
-        var ss = new NumericUpDown { Location = new Point(140, y), Size = new Size(70, 24), Minimum = 0, Maximum = 60, Value = s.SlideshowSeconds, BackColor = Color.FromArgb(60, 60, 75), ForeColor = Color.White };
-        ss.ValueChanged += (_, _) => UpdatePreview();
-        gMedia.Controls.Add(ss);
-        if (isTx) _txSlideshow = ss; else _fxSlideshow = ss;
+        // Save button (top right, like vendor tools)
+        var btnSave = new Button
+        {
+            Text = "Save",
+            Location = new Point(1050, 9),
+            Size = new Size(95, 28),
+            FlatStyle = FlatStyle.Flat,
+            BackColor = Color.FromArgb(0, 120, 215),
+            ForeColor = Color.White,
+            Font = new Font("Segoe UI", 9, FontStyle.Bold),
+        };
+        btnSave.FlatAppearance.BorderSize = 0;
+        btnSave.Click += (_, _) => Save();
+        topBar.Controls.Add(btnSave);
 
-        page.Controls.Add(gMedia);
-        y = 155;
-
-        // --- Display group ---
-        var gDisp = new GroupBox { Text = "Display", Location = new Point(x, y), Size = new Size(450, 100), ForeColor = Color.White };
-        y = 20;
-
-        AddLabel(gDisp, "Brillo:", 10, y);
-        var bright = new TrackBar { Location = new Point(140, y - 5), Size = new Size(200, 30), Minimum = 0, Maximum = 100, Value = s.Brightness, TickStyle = TickStyle.None };
-        bright.ValueChanged += (_, _) => UpdatePreview();
-        var brightLbl = new Label { Text = s.Brightness.ToString(), Location = new Point(345, y + 3), Size = new Size(40, 20), ForeColor = Color.White };
-        bright.ValueChanged += (_, _) => brightLbl.Text = bright.Value.ToString();
-        gDisp.Controls.Add(bright); gDisp.Controls.Add(brightLbl);
-        if (isTx) _txBrightness = bright; else _fxBrightness = bright;
-        y += 32;
-
-        AddLabel(gDisp, "FPS:", 10, y);
-        var fps = new NumericUpDown { Location = new Point(140, y), Size = new Size(70, 24), Minimum = 1, Maximum = 30, Value = s.Fps > 0 ? s.Fps : 2, BackColor = Color.FromArgb(60, 60, 75), ForeColor = Color.White };
-        fps.ValueChanged += (_, _) => UpdatePreview();
-        gDisp.Controls.Add(fps);
-        if (isTx) _txFps = fps; else _fxFps = fps;
-        y += 28;
-
-        AddLabel(gDisp, "Rotación (°):", 10, y);
-        var rot = new NumericUpDown { Location = new Point(140, y), Size = new Size(70, 24), Minimum = 0, Maximum = 360, Value = s.Rotation, BackColor = Color.FromArgb(60, 60, 75), ForeColor = Color.White };
-        rot.ValueChanged += (_, _) => UpdatePreview();
-        gDisp.Controls.Add(rot);
-        if (isTx) _txRotation = rot; else _fxRotation = rot;
-
-        page.Controls.Add(gDisp);
-        y = 265;
-
-        // --- Sensors group ---
-        var gSens = new GroupBox { Text = "Sensores a mostrar", Location = new Point(x, y), Size = new Size(450, 60), ForeColor = Color.White };
-        y = 22;
-        var chkCpu = new CheckBox { Text = "CPU", Location = new Point(10, y), Size = new Size(55, 20), Checked = s.ShowCpu, ForeColor = Color.White };
-        var chkGpu = new CheckBox { Text = "GPU", Location = new Point(75, y), Size = new Size(55, 20), Checked = s.ShowGpu, ForeColor = Color.White };
-        var chkRam = new CheckBox { Text = "RAM", Location = new Point(140, y), Size = new Size(55, 20), Checked = s.ShowRam, ForeColor = Color.White };
-        var chkClocks = new CheckBox { Text = "Clocks", Location = new Point(210, y), Size = new Size(70, 20), Checked = s.ShowClocks, ForeColor = Color.White };
-        var chkFans = new CheckBox { Text = "Fans", Location = new Point(290, y), Size = new Size(60, 20), Checked = s.ShowFans, ForeColor = Color.White };
-        var chkNames = new CheckBox { Text = "Nombres", Location = new Point(360, y), Size = new Size(80, 20), Checked = s.ShowNames, ForeColor = Color.White };
-        var chkDisk = new CheckBox { Text = "Disk", Location = new Point(10, y + 22), Size = new Size(60, 20), Checked = s.ShowDisk, ForeColor = Color.White };
-        var chkNet = new CheckBox { Text = "Net", Location = new Point(80, y + 22), Size = new Size(60, 20), Checked = s.ShowNetwork, ForeColor = Color.White };
-        foreach (var c in new[] { chkCpu, chkGpu, chkRam, chkClocks, chkFans, chkNames, chkDisk, chkNet }) c.CheckedChanged += (_, _) => UpdatePreview();
-        gSens.Controls.AddRange(new Control[] { chkCpu, chkGpu, chkRam, chkClocks, chkFans, chkNames, chkDisk, chkNet });
-        if (isTx) { _txShowCpu = chkCpu; _txShowGpu = chkGpu; _txShowRam = chkRam; _txShowClocks = chkClocks; _txShowFans = chkFans; _txShowNames = chkNames; _txShowDisk = chkDisk; _txShowNet = chkNet; }
-        else { _fxShowCpu = chkCpu; _fxShowGpu = chkGpu; _fxShowRam = chkRam; _fxShowClocks = chkClocks; _fxShowFans = chkFans; _fxShowNames = chkNames; _fxShowDisk = chkDisk; _fxShowNet = chkNet; }
-
-        page.Controls.Add(gSens);
-        y = 335;
-
-        // --- Positions group ---
-        var gPos = new GroupBox { Text = "Posiciones (arrastrá en el preview)", Location = new Point(x, y), Size = new Size(450, 100), ForeColor = Color.White };
-        y = 20;
-        AddLabel(gPos, "Título:", 10, y);
-        var txX = new NumericUpDown { Location = new Point(130, y), Size = new Size(60, 24), Minimum = -1, Maximum = 9999, Value = s.TitleX, BackColor = Color.FromArgb(60, 60, 75), ForeColor = Color.White };
-        var txY = new NumericUpDown { Location = new Point(200, y), Size = new Size(60, 24), Minimum = -1, Maximum = 9999, Value = s.TitleY, BackColor = Color.FromArgb(60, 60, 75), ForeColor = Color.White };
-        txX.ValueChanged += (_, _) => UpdatePreview();
-        txY.ValueChanged += (_, _) => UpdatePreview();
-        gPos.Controls.Add(txX); gPos.Controls.Add(txY);
-        if (isTx) { _txTitleX = txX; _txTitleY = txY; } else { _fxTitleX = txX; _fxTitleY = txY; }
-        y += 26;
-        AddLabel(gPos, "Sensores:", 10, y);
-        var sxX = new NumericUpDown { Location = new Point(130, y), Size = new Size(60, 24), Minimum = -1, Maximum = 9999, Value = s.SensorX, BackColor = Color.FromArgb(60, 60, 75), ForeColor = Color.White };
-        var sxY = new NumericUpDown { Location = new Point(200, y), Size = new Size(60, 24), Minimum = -1, Maximum = 9999, Value = s.SensorY, BackColor = Color.FromArgb(60, 60, 75), ForeColor = Color.White };
-        sxX.ValueChanged += (_, _) => UpdatePreview();
-        sxY.ValueChanged += (_, _) => UpdatePreview();
-        gPos.Controls.Add(sxX); gPos.Controls.Add(sxY);
-        if (isTx) { _txSensorX = sxX; _txSensorY = sxY; } else { _fxSensorX = sxX; _fxSensorY = sxY; }
-        y += 26;
-        AddLabel(gPos, "Reloj:", 10, y);
-        var cxX = new NumericUpDown { Location = new Point(130, y), Size = new Size(60, 24), Minimum = -1, Maximum = 9999, Value = s.ClockX, BackColor = Color.FromArgb(60, 60, 75), ForeColor = Color.White };
-        var cxY = new NumericUpDown { Location = new Point(200, y), Size = new Size(60, 24), Minimum = -1, Maximum = 9999, Value = s.ClockY, BackColor = Color.FromArgb(60, 60, 75), ForeColor = Color.White };
-        cxX.ValueChanged += (_, _) => UpdatePreview();
-        cxY.ValueChanged += (_, _) => UpdatePreview();
-        gPos.Controls.Add(cxX); gPos.Controls.Add(cxY);
-        if (isTx) { _txClockX = cxX; _txClockY = cxY; } else { _fxClockX = cxX; _fxClockY = cxY; }
-
-        page.Controls.Add(gPos);
-
-        return page;
+        Controls.Add(topBar);
     }
 
-    private void AddLabel(Control parent, string text, int x, int y, bool bold = false)
+    private void StyleSectionButton(Button b, string text, int x, int y, int w)
     {
-        var lbl = new Label { Text = text, Location = new Point(x, y + 3), Size = new Size(125, 20), ForeColor = Color.White };
-        if (bold) lbl.Font = new Font("Segoe UI", 9, FontStyle.Bold);
+        b.Text = text;
+        b.Location = new Point(x, y);
+        b.Size = new Size(w, 28);
+        b.FlatStyle = FlatStyle.Flat;
+        b.FlatAppearance.BorderSize = 0;
+        b.ForeColor = Color.FromArgb(200, 200, 210);
+        b.BackColor = Color.FromArgb(32, 32, 44);
+        b.Cursor = Cursors.Hand;
+    }
+
+    private void HighlightButtons()
+    {
+        _btnTx.BackColor = _isTx ? Color.FromArgb(0, 120, 215) : Color.FromArgb(32, 32, 44);
+        _btnFx.BackColor = !_isTx ? Color.FromArgb(0, 120, 215) : Color.FromArgb(32, 32, 44);
+        _btnTx.ForeColor = _isTx ? Color.White : Color.FromArgb(200, 200, 210);
+        _btnFx.ForeColor = !_isTx ? Color.White : Color.FromArgb(200, 200, 210);
+
+        _btnMedia.BackColor = _section == "media" ? Color.FromArgb(0, 120, 215) : Color.FromArgb(32, 32, 44);
+        _btnSensor.BackColor = _section == "sensor" ? Color.FromArgb(0, 120, 215) : Color.FromArgb(32, 32, 44);
+        _btnSlide.BackColor = _section == "slideshow" ? Color.FromArgb(0, 120, 215) : Color.FromArgb(32, 32, 44);
+        _btnDevice.BackColor = _section == "device" ? Color.FromArgb(0, 120, 215) : Color.FromArgb(32, 32, 44);
+        _btnMedia.ForeColor = _section == "media" ? Color.White : Color.FromArgb(200, 200, 210);
+        _btnSensor.ForeColor = _section == "sensor" ? Color.White : Color.FromArgb(200, 200, 210);
+        _btnSlide.ForeColor = _section == "slideshow" ? Color.White : Color.FromArgb(200, 200, 210);
+        _btnDevice.ForeColor = _section == "device" ? Color.White : Color.FromArgb(200, 200, 210);
+    }
+
+    private void SetDevice(bool isTx)
+    {
+        _isTx = isTx;
+        HighlightButtons();
+        RebuildSections();
+    }
+
+    private void SetSection(string section)
+    {
+        _section = section;
+        HighlightButtons();
+        RebuildSections();
+    }
+
+    // ---------- Section builders ----------
+
+    private void RebuildSections()
+    {
+        _leftPanel.Controls.Clear();
+        _rightPanel.Controls.Clear();
+        _mode = null; _imageBox = null; _folderBox = null; _fileList = null;
+        _brightness = null; _brightnessValue = null; _fps = null; _rotation = null; _interval = null;
+        _chkCpu = _chkGpu = _chkRam = _chkClocks = _chkFans = _chkNames = _chkDisk = _chkNet = null;
+        _titleX = _titleY = _sensorX = _sensorY = _clockX = _clockY = null;
+        _deviceInfo = null;
+
+        switch (_section)
+        {
+            case "media": BuildMediaSection(); break;
+            case "sensor": BuildSensorSection(); break;
+            case "slideshow": BuildSlideshowSection(); break;
+            case "device": BuildDeviceSection(); break;
+        }
+        UpdatePreview();
+    }
+
+    private Label AddSectionLabel(Panel parent, string text, int x = 8, int y = 8)
+    {
+        var lbl = new Label { Text = text, Location = new Point(x, y), Size = new Size(parent.Width - 16, 22), Font = new Font("Segoe UI", 9, FontStyle.Bold), ForeColor = Color.FromArgb(140, 180, 255) };
         parent.Controls.Add(lbl);
+        return lbl;
     }
 
-    private void BrowseImage(TextBox target)
+    private void BuildMediaSection()
+    {
+        var s = Cur;
+
+        // --- Left: file list ---
+        AddSectionLabel(_leftPanel, "Archivos");
+        _fileList = new ListBox
+        {
+            Location = new Point(8, 34),
+            Size = new Size(234, 520),
+            BackColor = Color.FromArgb(24, 24, 34),
+            ForeColor = Color.White,
+            BorderStyle = BorderStyle.FixedSingle,
+        };
+        _fileList.DoubleClick += (_, _) =>
+        {
+            if (_fileList.SelectedItem is string p && File.Exists(p)) { s.Image = p; UpdatePreview(); RefreshFileList(); }
+        };
+        _leftPanel.Controls.Add(_fileList);
+
+        var btnAdd = MakeButton("Agregar archivo", 8, 562, 114, 28);
+        btnAdd.Click += (_, _) => BrowseImage();
+        var btnRem = MakeButton("Quitar", 128, 562, 114, 28);
+        btnRem.Click += (_, _) => { s.Image = null; RefreshFileList(); UpdatePreview(); };
+        _leftPanel.Controls.AddRange(new Control[] { btnAdd, btnRem });
+
+        RefreshFileList();
+
+        // --- Right: image settings ---
+        AddSectionLabel(_rightPanel, "Ajustes de imagen");
+        int y = 38;
+
+        AddRightLabel("Modo:", 12, y);
+        _mode = new ComboBox { Location = new Point(130, y), Size = new Size(160, 24), DropDownStyle = ComboBoxStyle.DropDownList, BackColor = Color.FromArgb(24, 24, 34), ForeColor = Color.White };
+        _mode.Items.AddRange(new object[] { "image", "sensors", "combined", "clock" });
+        _mode.SelectedItem = s.Mode ?? "image";
+        _mode.SelectedIndexChanged += (_, _) => { s.Mode = _mode.SelectedItem?.ToString() ?? "image"; UpdatePreview(); };
+        _rightPanel.Controls.Add(_mode);
+        y += 34;
+
+        AddRightLabel("Archivo:", 12, y);
+        _imageBox = new TextBox { Location = new Point(130, y), Size = new Size(230, 24), Text = s.Image ?? "", BackColor = Color.FromArgb(24, 24, 34), ForeColor = Color.White, ReadOnly = true };
+        var browseImg = MakeButton("...", 366, y - 2, 32, 28);
+        browseImg.Click += (_, _) => BrowseImage();
+        _imageBox.TextChanged += (_, _) => { s.Image = string.IsNullOrWhiteSpace(_imageBox.Text) ? null : _imageBox.Text; UpdatePreview(); };
+        _rightPanel.Controls.AddRange(new Control[] { _imageBox, browseImg });
+        y += 40;
+
+        AddRightLabel("Brillo:", 12, y);
+        _brightness = new TrackBar { Location = new Point(130, y - 6), Size = new Size(200, 30), Minimum = 0, Maximum = 100, Value = Math.Max(0, Math.Min(100, s.Brightness)), TickStyle = TickStyle.None };
+        _brightnessValue = new Label { Text = s.Brightness.ToString(), Location = new Point(340, y + 2), Size = new Size(50, 20), ForeColor = Color.White };
+        _brightness.ValueChanged += (_, _) => { s.Brightness = _brightness.Value; if (_brightnessValue != null) _brightnessValue.Text = _brightness.Value.ToString(); };
+        _rightPanel.Controls.AddRange(new Control[] { _brightness, _brightnessValue });
+        y += 44;
+
+        AddRightLabel("FPS:", 12, y);
+        _fps = MakeNum(130, y, 1, 30, s.Fps > 0 ? s.Fps : 2);
+        _fps.ValueChanged += (_, _) => s.Fps = (int)_fps.Value;
+        _rightPanel.Controls.Add(_fps);
+        y += 34;
+
+        AddRightLabel("Rotación (°):", 12, y);
+        _rotation = MakeNum(130, y, 0, 360, s.Rotation);
+        _rotation.ValueChanged += (_, _) => { s.Rotation = (int)_rotation.Value; UpdatePreview(); };
+        _rightPanel.Controls.Add(_rotation);
+        y += 44;
+
+        var hint = new Label { Text = "Doble clic en un archivo para usarlo.\nArrastrá los elementos en el preview para moverlos.", Location = new Point(130, y), Size = new Size(280, 44), Font = new Font("Segoe UI", 8), ForeColor = Color.Gray };
+        _rightPanel.Controls.Add(hint);
+    }
+
+    private void BuildSensorSection()
+    {
+        var s = Cur;
+
+        // --- Left: sensor toggles ---
+        AddSectionLabel(_leftPanel, "Sensores a mostrar");
+        int y = 38;
+        _chkCpu = MakeCheck("CPU", 12, y, s.ShowCpu); y += 26;
+        _chkGpu = MakeCheck("GPU", 12, y, s.ShowGpu); y += 26;
+        _chkRam = MakeCheck("RAM", 12, y, s.ShowRam); y += 26;
+        _chkClocks = MakeCheck("Clocks", 12, y, s.ShowClocks); y += 26;
+        _chkFans = MakeCheck("Fans", 12, y, s.ShowFans); y += 26;
+        _chkNames = MakeCheck("Nombres de componente", 12, y, s.ShowNames); y += 26;
+        _chkDisk = MakeCheck("Disco", 12, y, s.ShowDisk); y += 26;
+        _chkNet = MakeCheck("Red", 12, y, s.ShowNetwork);
+        _chkCpu.CheckedChanged += (_, _) => { s.ShowCpu = _chkCpu.Checked; UpdatePreview(); };
+        _chkGpu.CheckedChanged += (_, _) => { s.ShowGpu = _chkGpu.Checked; UpdatePreview(); };
+        _chkRam.CheckedChanged += (_, _) => { s.ShowRam = _chkRam.Checked; UpdatePreview(); };
+        _chkClocks.CheckedChanged += (_, _) => { s.ShowClocks = _chkClocks.Checked; UpdatePreview(); };
+        _chkFans.CheckedChanged += (_, _) => { s.ShowFans = _chkFans.Checked; UpdatePreview(); };
+        _chkNames.CheckedChanged += (_, _) => { s.ShowNames = _chkNames.Checked; UpdatePreview(); };
+        _chkDisk.CheckedChanged += (_, _) => { s.ShowDisk = _chkDisk.Checked; UpdatePreview(); };
+        _chkNet.CheckedChanged += (_, _) => { s.ShowNetwork = _chkNet.Checked; UpdatePreview(); };
+        _leftPanel.Controls.AddRange(new Control[] { _chkCpu, _chkGpu, _chkRam, _chkClocks, _chkFans, _chkNames, _chkDisk, _chkNet });
+
+        // --- Right: positions ---
+        AddSectionLabel(_rightPanel, "Posiciones (arrastrá en el preview)");
+        y = 38;
+
+        AddRightLabel("Título X:", 12, y);
+        _titleX = MakeNum(130, y, -1, 9999, s.TitleX);
+        AddRightLabel("Y:", 240, y);
+        _titleY = MakeNum(275, y, -1, 9999, s.TitleY);
+        _titleX.ValueChanged += (_, _) => s.TitleX = (int)_titleX.Value;
+        _titleY.ValueChanged += (_, _) => s.TitleY = (int)_titleY.Value;
+        _rightPanel.Controls.AddRange(new Control[] { _titleX, _titleY });
+        y += 36;
+
+        AddRightLabel("Sensores X:", 12, y);
+        _sensorX = MakeNum(130, y, -1, 9999, s.SensorX);
+        AddRightLabel("Y:", 240, y);
+        _sensorY = MakeNum(275, y, -1, 9999, s.SensorY);
+        _sensorX.ValueChanged += (_, _) => s.SensorX = (int)_sensorX.Value;
+        _sensorY.ValueChanged += (_, _) => s.SensorY = (int)_sensorY.Value;
+        _rightPanel.Controls.AddRange(new Control[] { _sensorX, _sensorY });
+        y += 36;
+
+        AddRightLabel("Reloj X:", 12, y);
+        _clockX = MakeNum(130, y, -1, 9999, s.ClockX);
+        AddRightLabel("Y:", 240, y);
+        _clockY = MakeNum(275, y, -1, 9999, s.ClockY);
+        _clockX.ValueChanged += (_, _) => s.ClockX = (int)_clockX.Value;
+        _clockY.ValueChanged += (_, _) => s.ClockY = (int)_clockY.Value;
+        _rightPanel.Controls.AddRange(new Control[] { _clockX, _clockY });
+        y += 46;
+
+        var hint = new Label { Text = "-1 = posición automática.\nLos valores son píxeles en la resolución real del panel.", Location = new Point(130, y), Size = new Size(280, 44), Font = new Font("Segoe UI", 8), ForeColor = Color.Gray };
+        _rightPanel.Controls.Add(hint);
+    }
+
+    private void BuildSlideshowSection()
+    {
+        var s = Cur;
+
+        // --- Left: folder ---
+        AddSectionLabel(_leftPanel, "Carpeta de imágenes");
+        int y = 38;
+        _folderBox = new TextBox { Location = new Point(8, y), Size = new Size(196, 24), Text = s.ImageFolder ?? "", BackColor = Color.FromArgb(24, 24, 34), ForeColor = Color.White };
+        var browseF = MakeButton("...", 208, y - 2, 36, 28);
+        browseF.Click += (_, _) => BrowseFolder();
+        _folderBox.TextChanged += (_, _) => { s.ImageFolder = string.IsNullOrWhiteSpace(_folderBox.Text) ? null : _folderBox.Text; RefreshFileList(); UpdatePreview(); };
+        _leftPanel.Controls.AddRange(new Control[] { _folderBox, browseF });
+        y += 34;
+
+        _fileList = new ListBox
+        {
+            Location = new Point(8, y),
+            Size = new Size(234, 480),
+            BackColor = Color.FromArgb(24, 24, 34),
+            ForeColor = Color.White,
+            BorderStyle = BorderStyle.FixedSingle,
+        };
+        _leftPanel.Controls.Add(_fileList);
+        RefreshFileList();
+
+        // --- Right: interval ---
+        AddSectionLabel(_rightPanel, "Ajustes de slideshow");
+        y = 38;
+        AddRightLabel("Intervalo (s):");
+        _interval = MakeNum(130, y, 0, 60, s.SlideshowSeconds);
+        _interval.ValueChanged += (_, _) => s.SlideshowSeconds = (int)_interval.Value;
+        _rightPanel.Controls.Add(_interval);
+        y += 44;
+
+        var hint = new Label { Text = "El slideshow rota las imágenes de la carpeta\ncada N segundos. Requiere modo image o combined.\n\nDoble clic en un archivo de la lista para usarlo\ncomo imagen fija.", Location = new Point(130, y), Size = new Size(290, 90), Font = new Font("Segoe UI", 8), ForeColor = Color.Gray };
+        _rightPanel.Controls.Add(hint);
+    }
+
+    private void BuildDeviceSection()
+    {
+        var s = Cur;
+
+        // --- Left: device info ---
+        AddSectionLabel(_leftPanel, "Información del dispositivo");
+        int y = 38;
+        string[][] info = _isTx
+            ? new[]
+            {
+                new[] { "Modelo", "VMAX TX916" },
+                new[] { "Resolución", "462 × 1920 px" },
+                new[] { "Conexión", "COM8 (DLS / Serial)" },
+                new[] { "Software", "Reflejo Vmax.Helper" },
+            }
+            : new[]
+            {
+                new[] { "Modelo", "ID-COOLING FX360" },
+                new[] { "Resolución", "240 × 240 px" },
+                new[] { "Conexión", "HID USB" },
+                new[] { "Software", "Protocolo propio (32-byte header)" },
+            };
+        foreach (var row in info)
+        {
+            var k = new Label { Text = row[0], Location = new Point(12, y), Size = new Size(90, 20), ForeColor = Color.Gray };
+            var v = new Label { Text = row[1], Location = new Point(106, y), Size = new Size(136, 40), ForeColor = Color.White };
+            _leftPanel.Controls.AddRange(new Control[] { k, v });
+            y += 34;
+        }
+
+        // --- Right: status ---
+        AddSectionLabel(_rightPanel, "Estado");
+        _deviceInfo = new TextBox
+        {
+            Location = new Point(8, 38),
+            Size = new Size(414, 180),
+            Multiline = true,
+            ReadOnly = true,
+            BackColor = Color.FromArgb(24, 24, 34),
+            ForeColor = Color.FromArgb(120, 200, 120),
+            Font = new Font("Consolas", 9),
+            ScrollBars = ScrollBars.Vertical,
+            Text = BuildDiagnostics(),
+        };
+        _rightPanel.Controls.Add(_deviceInfo);
+    }
+
+    private string BuildDiagnostics()
+    {
+        var s = Cur;
+        return $"Dispositivo: {(_isTx ? "TX916 (Gabinete)" : "FX360 (Water)")}\r\n" +
+               $"Modo: {s.Mode}\r\n" +
+               $"Imagen: {s.Image ?? "(ninguna)"}\r\n" +
+               $"Carpeta: {s.ImageFolder ?? "(ninguna)"}\r\n" +
+               $"Brillo: {s.Brightness}  FPS: {s.Fps}  Rotación: {s.Rotation}°\r\n" +
+               $"Slideshow: {s.SlideshowSeconds}s\r\n" +
+               $"Posiciones: título=({s.TitleX},{s.TitleY}) sensores=({s.SensorX},{s.SensorY}) reloj=({s.ClockX},{s.ClockY})";
+    }
+
+    // ---------- Small control helpers ----------
+
+    private Button MakeButton(string text, int x, int y, int w, int h)
+    {
+        return new Button
+        {
+            Text = text,
+            Location = new Point(x, y),
+            Size = new Size(w, h),
+            FlatStyle = FlatStyle.Flat,
+            BackColor = Color.FromArgb(50, 50, 66),
+            ForeColor = Color.White,
+            Cursor = Cursors.Hand,
+        };
+    }
+
+    private NumericUpDown MakeNum(int x, int y, int min, int max, int val)
+    {
+        return new NumericUpDown
+        {
+            Location = new Point(x, y),
+            Size = new Size(70, 24),
+            Minimum = min,
+            Maximum = max,
+            Value = Math.Max(min, Math.Min(max, val)),
+            BackColor = Color.FromArgb(24, 24, 34),
+            ForeColor = Color.White,
+        };
+    }
+
+    private CheckBox MakeCheck(string text, int x, int y, bool isChecked)
+    {
+        return new CheckBox { Text = text, Location = new Point(x, y), Size = new Size(220, 20), Checked = isChecked, ForeColor = Color.White };
+    }
+
+    private void AddRightLabel(string text, int x = 12, int y = 0)
+    {
+        var lbl = new Label { Text = text, Location = new Point(x, y + 3), Size = new Size(115, 20), ForeColor = Color.FromArgb(200, 200, 210) };
+        _rightPanel.Controls.Add(lbl);
+    }
+
+    private void RefreshFileList()
+    {
+        if (_fileList == null) return;
+        _fileList.Items.Clear();
+        var s = Cur;
+        if (s.Image != null && File.Exists(s.Image)) _fileList.Items.Add(s.Image);
+        if (s.ImageFolder != null && Directory.Exists(s.ImageFolder))
+        {
+            try
+            {
+                var exts = new[] { "*.png", "*.jpg", "*.jpeg", "*.bmp", "*.gif" };
+                var files = exts.SelectMany(e => Directory.EnumerateFiles(s.ImageFolder, e)).Take(200);
+                foreach (var f in files) if (f != s.Image) _fileList.Items.Add(f);
+            }
+            catch { }
+        }
+    }
+
+    private void BrowseImage()
     {
         using var dlg = new OpenFileDialog { Filter = "Images/Video|*.png;*.jpg;*.jpeg;*.bmp;*.gif;*.mp4;*.avi;*.mkv;*.mov;*.webm|All|*.*" };
-        if (dlg.ShowDialog() == DialogResult.OK) { target.Text = dlg.FileName; UpdatePreview(); }
+        if (dlg.ShowDialog() == DialogResult.OK)
+        {
+            Cur.Image = dlg.FileName;
+            if (_imageBox != null) _imageBox.Text = dlg.FileName;
+            RefreshFileList();
+            UpdatePreview();
+        }
     }
 
-    private void BrowseFolder(TextBox target)
+    private void BrowseFolder()
     {
         using var dlg = new FolderBrowserDialog();
-        if (dlg.ShowDialog() == DialogResult.OK) { target.Text = dlg.SelectedPath; UpdatePreview(); }
+        if (dlg.ShowDialog() == DialogResult.OK)
+        {
+            Cur.ImageFolder = dlg.SelectedPath;
+            if (_folderBox != null) _folderBox.Text = dlg.SelectedPath;
+            RefreshFileList();
+            UpdatePreview();
+        }
     }
 
-    // --- Drag and drop on preview ---
+    // ---------- Drag and drop on preview ----------
+
     private (int w, int h) GetPanelSize() => _isTx ? (462, 1920) : (240, 240);
 
     private (int x, int y) GetElemPos(string elem, PanelSettings s, int w, int h)
@@ -276,7 +559,7 @@ public class ConfigForm : Form
     private string? FindNearestElement(int mx, int my)
     {
         var (w, h) = GetPanelSize();
-        var s = GetCurrentSettings();
+        var s = Cur;
         string[] elems = { "title", "clock", "sensors" };
         string? best = null;
         double bestDist = 50;
@@ -301,7 +584,7 @@ public class ConfigForm : Form
         if (elem == null) return;
         _dragElement = elem;
         var (w, h) = GetPanelSize();
-        var s = GetCurrentSettings();
+        var s = Cur;
         var (ex, ey) = GetElemPos(elem, s, w, h);
         double scale = Math.Min((double)_preview.Width / w, (double)_preview.Height / h);
         int offX = (int)((_preview.Width - w * scale) / 2);
@@ -314,82 +597,45 @@ public class ConfigForm : Form
     {
         if (_dragElement == null) return;
         var (ix, iy) = PictureBoxToImage(e.X - _dragOffsetX, e.Y - _dragOffsetY);
+        var s = Cur;
 
-        var (txX, txY, sxX, sxY, cxX, cxY) = _isTx
-            ? (_txTitleX, _txTitleY, _txSensorX, _txSensorY, _txClockX, _txClockY)
-            : (_fxTitleX, _fxTitleY, _fxSensorX, _fxSensorY, _fxClockX, _fxClockY);
-
-        if (_dragElement == "title") { txX.Value = ix; txY.Value = iy; }
-        else if (_dragElement == "sensors") { sxX.Value = ix; sxY.Value = iy; }
-        else if (_dragElement == "clock") { cxX.Value = ix; cxY.Value = iy; }
+        if (_dragElement == "title")
+        {
+            s.TitleX = ix; s.TitleY = iy;
+            if (_titleX != null) _titleX.Value = ix;
+            if (_titleY != null) _titleY.Value = iy;
+        }
+        else if (_dragElement == "sensors")
+        {
+            s.SensorX = ix; s.SensorY = iy;
+            if (_sensorX != null) _sensorX.Value = ix;
+            if (_sensorY != null) _sensorY.Value = iy;
+        }
+        else if (_dragElement == "clock")
+        {
+            s.ClockX = ix; s.ClockY = iy;
+            if (_clockX != null) _clockX.Value = ix;
+            if (_clockY != null) _clockY.Value = iy;
+        }
 
         UpdatePreview();
     }
 
     private void Preview_MouseUp(object? sender, MouseEventArgs e) => _dragElement = null;
 
-    private PanelSettings GetCurrentTxSettings() => new PanelSettings
-    {
-        Mode = _txMode.SelectedItem?.ToString() ?? "image",
-        Image = string.IsNullOrWhiteSpace(_txImage.Text) ? null : _txImage.Text,
-        ImageFolder = string.IsNullOrWhiteSpace(_txFolder.Text) ? null : _txFolder.Text,
-        Brightness = (int)_txBrightness.Value,
-        Fps = (int)_txFps.Value,
-        Rotation = (int)_txRotation.Value,
-        SlideshowSeconds = (int)_txSlideshow.Value,
-        TitleX = (int)_txTitleX.Value,
-        TitleY = (int)_txTitleY.Value,
-        SensorX = (int)_txSensorX.Value,
-        SensorY = (int)_txSensorY.Value,
-        ClockX = (int)_txClockX.Value,
-        ClockY = (int)_txClockY.Value,
-        ShowCpu = _txShowCpu.Checked,
-        ShowGpu = _txShowGpu.Checked,
-        ShowRam = _txShowRam.Checked,
-        ShowClocks = _txShowClocks.Checked,
-        ShowFans = _txShowFans.Checked,
-        ShowNames = _txShowNames.Checked,
-        ShowDisk = _txShowDisk.Checked,
-        ShowNetwork = _txShowNet.Checked,
-    };
-
-    private PanelSettings GetCurrentFxSettings() => new PanelSettings
-    {
-        Mode = _fxMode.SelectedItem?.ToString() ?? "image",
-        Image = string.IsNullOrWhiteSpace(_fxImage.Text) ? null : _fxImage.Text,
-        ImageFolder = string.IsNullOrWhiteSpace(_fxFolder.Text) ? null : _fxFolder.Text,
-        Brightness = (int)_fxBrightness.Value,
-        Fps = (int)_fxFps.Value,
-        Rotation = (int)_fxRotation.Value,
-        SlideshowSeconds = (int)_fxSlideshow.Value,
-        TitleX = (int)_fxTitleX.Value,
-        TitleY = (int)_fxTitleY.Value,
-        SensorX = (int)_fxSensorX.Value,
-        SensorY = (int)_fxSensorY.Value,
-        ClockX = (int)_fxClockX.Value,
-        ClockY = (int)_fxClockY.Value,
-        ShowCpu = _fxShowCpu.Checked,
-        ShowGpu = _fxShowGpu.Checked,
-        ShowRam = _fxShowRam.Checked,
-        ShowClocks = _fxShowClocks.Checked,
-        ShowFans = _fxShowFans.Checked,
-        ShowNames = _fxShowNames.Checked,
-        ShowDisk = _fxShowDisk.Checked,
-        ShowNetwork = _fxShowNet.Checked,
-    };
-
-    private PanelSettings GetCurrentSettings() => _isTx ? GetCurrentTxSettings() : GetCurrentFxSettings();
+    // ---------- Preview ----------
 
     private void UpdatePreview()
     {
         try
         {
-            var settings = GetCurrentSettings();
+            var settings = Cur;
             int w = _isTx ? 462 : 240;
             int h = _isTx ? 1920 : 240;
             int rot = settings.Rotation;
 
-            _statusLabel.Text = $"img={settings.Image ?? "(none)"}\nrot={rot} (nud={(_isTx ? _txRotation.Value : _fxRotation.Value)}) mode={settings.Mode}";
+            _statusLabel.ForeColor = Color.FromArgb(120, 200, 120);
+            _statusLabel.Text = $"tab={(_isTx ? "TX" : "FX")} section={_section} Img={settings.Image ?? "(none)"} rot={rot} (nud={_rotation?.Value ?? -1}) mode={settings.Mode}";
 
             SKBitmap? bg = null;
             if (settings.Image != null && File.Exists(settings.Image))
@@ -400,13 +646,13 @@ public class ConfigForm : Form
                     try
                     {
                         using var gif = System.Drawing.Image.FromFile(settings.Image);
-                        using var memStream = new System.IO.MemoryStream();
+                        using var memStream = new MemoryStream();
                         gif.Save(memStream, System.Drawing.Imaging.ImageFormat.Png);
                         memStream.Position = 0;
-                        using var skData = SkiaSharp.SKData.Create(memStream);
-                        using var skImg = SkiaSharp.SKImage.FromEncodedData(skData);
-                        bg = new SkiaSharp.SKBitmap(skImg.Width, skImg.Height);
-                        using var canvas = new SkiaSharp.SKCanvas(bg);
+                        using var skData = SKData.Create(memStream);
+                        using var skImg = SKImage.FromEncodedData(skData);
+                        bg = new SKBitmap(skImg.Width, skImg.Height);
+                        using var canvas = new SKCanvas(bg);
                         canvas.DrawImage(skImg, 0, 0);
                     }
                     catch { bg = null; }
@@ -429,19 +675,21 @@ public class ConfigForm : Form
             old?.Dispose();
             bg?.Dispose();
             _preview.Refresh();
+
+            if (_deviceInfo != null) _deviceInfo.Text = BuildDiagnostics();
         }
         catch (Exception ex)
         {
             _preview.Image = null;
+            _statusLabel.ForeColor = Color.FromArgb(255, 100, 100);
             _statusLabel.Text = $"ERROR: {ex.Message}";
-            _statusLabel.ForeColor = Color.Red;
         }
     }
 
     private void Save()
     {
-        _config.Tx = GetCurrentTxSettings();
-        _config.Fx = GetCurrentFxSettings();
+        _config.Tx = _tx;
+        _config.Fx = _fx;
         _config.Save(_configPath);
         ConfigSaved?.Invoke();
         MessageBox.Show("Configuración guardada y aplicada.", "Guardado", MessageBoxButtons.OK, MessageBoxIcon.Information);
