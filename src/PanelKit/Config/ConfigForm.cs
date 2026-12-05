@@ -67,10 +67,10 @@ public class ConfigForm : Form
 
         // Right: preview
         var previewLabel = new Label { Text = "Vista previa:", Location = new Point(400, 10), Size = new Size(300, 20), Font = new Font("Segoe UI", 9, FontStyle.Bold) };
-        _preview = new PictureBox { Location = new Point(400, 35), Size = new Size(300, 300), BorderStyle = BorderStyle.FixedSingle, SizeMode = PictureBoxSizeMode.Zoom };
-        var btnRefresh = new Button { Text = "Actualizar preview", Location = new Point(400, 345), Size = new Size(140, 28) };
+        _preview = new PictureBox { Location = new Point(400, 35), Size = new Size(280, 320), BorderStyle = BorderStyle.FixedSingle, SizeMode = PictureBoxSizeMode.Zoom, BackColor = Color.Black };
+        var btnRefresh = new Button { Text = "Actualizar preview", Location = new Point(400, 365), Size = new Size(140, 28) };
         btnRefresh.Click += (_, _) => UpdatePreview();
-        var hint = new Label { Text = "Posiciones: -1 = auto", Location = new Point(400, 380), Size = new Size(300, 20), Font = new Font("Segoe UI", 8), ForeColor = Color.Gray };
+        var hint = new Label { Text = "Posiciones: -1 = auto. Rotación se aplica al render.", Location = new Point(400, 400), Size = new Size(300, 30), Font = new Font("Segoe UI", 8), ForeColor = Color.Gray };
 
         // Bottom buttons
         var btnSave = new Button { Text = "Guardar", Location = new Point(480, 440), Size = new Size(90, 30) };
@@ -192,6 +192,7 @@ public class ConfigForm : Form
         mode.SelectedIndexChanged += (_, _) => UpdatePreview();
         img.TextChanged += (_, _) => UpdatePreview();
         bright.ValueChanged += (_, _) => UpdatePreview();
+        fps.ValueChanged += (_, _) => UpdatePreview();
         rot.ValueChanged += (_, _) => UpdatePreview();
         txX.ValueChanged += (_, _) => UpdatePreview();
         txY.ValueChanged += (_, _) => UpdatePreview();
@@ -199,6 +200,14 @@ public class ConfigForm : Form
         sxY.ValueChanged += (_, _) => UpdatePreview();
         cxX.ValueChanged += (_, _) => UpdatePreview();
         cxY.ValueChanged += (_, _) => UpdatePreview();
+        chkCpu.CheckedChanged += (_, _) => UpdatePreview();
+        chkGpu.CheckedChanged += (_, _) => UpdatePreview();
+        chkRam.CheckedChanged += (_, _) => UpdatePreview();
+        chkClocks.CheckedChanged += (_, _) => UpdatePreview();
+        chkFans.CheckedChanged += (_, _) => UpdatePreview();
+        chkNames.CheckedChanged += (_, _) => UpdatePreview();
+        folder.TextChanged += (_, _) => UpdatePreview();
+        ss.ValueChanged += (_, _) => UpdatePreview();
 
         return page;
     }
@@ -236,13 +245,13 @@ public class ConfigForm : Form
             {
                 var ext = Path.GetExtension(settings.Image).ToLowerInvariant();
                 if (ext == ".gif" || ext == ".mp4" || ext == ".avi" || ext == ".mkv" || ext == ".mov" || ext == ".webm")
-                    bg = null; // can't preview animated easily, show placeholder
+                    bg = null;
                 else
                     bg = SKBitmap.Decode(settings.Image);
             }
 
             string sensorText = settings.Mode == "sensors" || settings.Mode == "combined" ? "CPU 45°C 30%\nGPU 50°C 0%\nRAM 13/15 GB" : null;
-            var jpeg = FrameRenderer.Render(w, h, "PREVIEW", rot, bg, sensorText,
+            var jpeg = FrameRenderer.Render(w, h, $"PREVIEW rot={rot}", rot, bg, sensorText,
                 settings.TitleX, settings.TitleY, settings.SensorX, settings.SensorY, settings.ClockX, settings.ClockY);
 
             using var ms = new MemoryStream(jpeg);
