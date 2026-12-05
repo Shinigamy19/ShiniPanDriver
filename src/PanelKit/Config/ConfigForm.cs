@@ -31,6 +31,7 @@ public class ConfigForm : Form
     private NumericUpDown _txClockX = new(), _txClockY = new();
     private CheckBox _txShowCpu = new(), _txShowGpu = new(), _txShowRam = new();
     private CheckBox _txShowClocks = new(), _txShowFans = new(), _txShowNames = new();
+    private CheckBox _txShowDisk = new(), _txShowNet = new();
 
     // FX controls
     private ComboBox _fxMode = new();
@@ -45,6 +46,7 @@ public class ConfigForm : Form
     private NumericUpDown _fxClockX = new(), _fxClockY = new();
     private CheckBox _fxShowCpu = new(), _fxShowGpu = new(), _fxShowRam = new();
     private CheckBox _fxShowClocks = new(), _fxShowFans = new(), _fxShowNames = new();
+    private CheckBox _fxShowDisk = new(), _fxShowNet = new();
 
     private TabControl _tabs = new();
 
@@ -186,10 +188,12 @@ public class ConfigForm : Form
         var chkClocks = new CheckBox { Text = "Clocks", Location = new Point(210, y), Size = new Size(70, 20), Checked = s.ShowClocks, ForeColor = Color.White };
         var chkFans = new CheckBox { Text = "Fans", Location = new Point(290, y), Size = new Size(60, 20), Checked = s.ShowFans, ForeColor = Color.White };
         var chkNames = new CheckBox { Text = "Nombres", Location = new Point(360, y), Size = new Size(80, 20), Checked = s.ShowNames, ForeColor = Color.White };
-        foreach (var c in new[] { chkCpu, chkGpu, chkRam, chkClocks, chkFans, chkNames }) c.CheckedChanged += (_, _) => UpdatePreview();
-        gSens.Controls.AddRange(new Control[] { chkCpu, chkGpu, chkRam, chkClocks, chkFans, chkNames });
-        if (isTx) { _txShowCpu = chkCpu; _txShowGpu = chkGpu; _txShowRam = chkRam; _txShowClocks = chkClocks; _txShowFans = chkFans; _txShowNames = chkNames; }
-        else { _fxShowCpu = chkCpu; _fxShowGpu = chkGpu; _fxShowRam = chkRam; _fxShowClocks = chkClocks; _fxShowFans = chkFans; _fxShowNames = chkNames; }
+        var chkDisk = new CheckBox { Text = "Disk", Location = new Point(10, y + 22), Size = new Size(60, 20), Checked = s.ShowDisk, ForeColor = Color.White };
+        var chkNet = new CheckBox { Text = "Net", Location = new Point(80, y + 22), Size = new Size(60, 20), Checked = s.ShowNetwork, ForeColor = Color.White };
+        foreach (var c in new[] { chkCpu, chkGpu, chkRam, chkClocks, chkFans, chkNames, chkDisk, chkNet }) c.CheckedChanged += (_, _) => UpdatePreview();
+        gSens.Controls.AddRange(new Control[] { chkCpu, chkGpu, chkRam, chkClocks, chkFans, chkNames, chkDisk, chkNet });
+        if (isTx) { _txShowCpu = chkCpu; _txShowGpu = chkGpu; _txShowRam = chkRam; _txShowClocks = chkClocks; _txShowFans = chkFans; _txShowNames = chkNames; _txShowDisk = chkDisk; _txShowNet = chkNet; }
+        else { _fxShowCpu = chkCpu; _fxShowGpu = chkGpu; _fxShowRam = chkRam; _fxShowClocks = chkClocks; _fxShowFans = chkFans; _fxShowNames = chkNames; _fxShowDisk = chkDisk; _fxShowNet = chkNet; }
 
         page.Controls.Add(gSens);
         y = 335;
@@ -345,6 +349,8 @@ public class ConfigForm : Form
         ShowClocks = _txShowClocks.Checked,
         ShowFans = _txShowFans.Checked,
         ShowNames = _txShowNames.Checked,
+        ShowDisk = _txShowDisk.Checked,
+        ShowNetwork = _txShowNet.Checked,
     };
 
     private PanelSettings GetCurrentFxSettings() => new PanelSettings
@@ -368,6 +374,8 @@ public class ConfigForm : Form
         ShowClocks = _fxShowClocks.Checked,
         ShowFans = _fxShowFans.Checked,
         ShowNames = _fxShowNames.Checked,
+        ShowDisk = _fxShowDisk.Checked,
+        ShowNetwork = _fxShowNet.Checked,
     };
 
     private PanelSettings GetCurrentSettings() => _isTx ? GetCurrentTxSettings() : GetCurrentFxSettings();

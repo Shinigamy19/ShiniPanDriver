@@ -7,28 +7,27 @@ namespace PanelKit.Sensors;
 
 public class SensorSnapshot
 {
-    // CPU
     public string CpuName { get; set; } = "";
     public float CpuTemp { get; set; }
     public float CpuLoad { get; set; }
     public float CpuClock { get; set; }
-    // GPU
+    public float CpuFan { get; set; }
     public string GpuName { get; set; } = "";
     public float GpuTemp { get; set; }
     public float GpuLoad { get; set; }
     public float GpuClock { get; set; }
     public float GpuVramUsed { get; set; }
     public float GpuVramTotal { get; set; }
-    // RAM
+    public float GpuFan { get; set; }
     public float RamUsedGb { get; set; }
     public float RamTotalGb { get; set; }
-    // Fans
-    public float CpuFan { get; set; }
-    public float GpuFan { get; set; }
-    // Time
+    public float DiskUsedGb { get; set; }
+    public float DiskTotalGb { get; set; }
+    public float NetUpKbs { get; set; }
+    public float NetDownKbs { get; set; }
     public DateTime Time { get; set; } = DateTime.Now;
 
-    public string ToDisplayString(bool showCpu = true, bool showGpu = true, bool showRam = true, bool showClocks = false, bool showFans = false, bool showNames = true)
+    public string ToDisplayString(bool showCpu = true, bool showGpu = true, bool showRam = true, bool showClocks = false, bool showFans = false, bool showNames = true, bool showDisk = true, bool showNetwork = true)
     {
         var lines = new List<string>();
         if (showCpu)
@@ -50,10 +49,18 @@ public class SensorSnapshot
         {
             lines.Add($"RAM: {RamUsedGb:F1}/{RamTotalGb:F1} GB");
         }
+        if (showDisk && DiskTotalGb > 0)
+        {
+            lines.Add($"Disk: {DiskUsedGb:F0}/{DiskTotalGb:F0} GB");
+        }
+        if (showNetwork && (NetUpKbs > 0 || NetDownKbs > 0))
+        {
+            lines.Add($"Net: ↑{NetUpKbs:F0} ↓{NetDownKbs:F0} KB/s");
+        }
         return string.Join("\n", lines);
     }
 
-    public override string ToString() => ToDisplayString(showCpu: true, showGpu: true, showRam: true, showClocks: true, showFans: true);
+    public override string ToString() => ToDisplayString();
 }
 
 public class SensorReader : IDisposable
@@ -69,6 +76,8 @@ public class SensorReader : IDisposable
             IsGpuEnabled = true,
             IsMemoryEnabled = true,
             IsMotherboardEnabled = true,
+            IsStorageEnabled = true,
+            IsNetworkEnabled = true,
         };
     }
 
@@ -104,7 +113,6 @@ public class SensorReader : IDisposable
                         if (s.SensorType == SensorType.Clock && s.Name.Contains("Core") && snap.CpuClock <= 0)
                             snap.CpuClock = s.Value ?? 0;
                     }
-                    // fan from sub-hardware (motherboard)
                 }
                 if (hw.HardwareType == HardwareType.GpuNvidia || hw.HardwareType == HardwareType.GpuAmd || hw.HardwareType == HardwareType.GpuIntel)
                 {
@@ -133,6 +141,14 @@ public class SensorReader : IDisposable
                             snap.RamUsedGb = s.Value ?? snap.RamUsedGb;
                     }
                 }
+                if (hw.HardwareType == HardwareType.Storage)
+                {
+                    foreach (var s in hw.Sensors)
+                    {
+                        if (s.SensorType == SensorType.Load && s.Name.Contains("Used"))
+                            snap.DiskUsedGb = s.Value ?? 0;
+                    }
+                }
                 if (hw.HardwareType == HardwareType.Motherboard)
                 {
                     foreach (var s in hw.Sensors)
@@ -151,9 +167,18 @@ public class SensorReader : IDisposable
                         }
                     }
                 }
+                if (hw.HardwareType == HardwareType.Network)
+                {
+                    foreach (var s in hw.Sensors)
+                    {
+                        if (s.SensorType == SensorType.Throughput && s.Name.Contains("Upload"))
+                            snap.NetUpKbs = s.Value ?? 0;
+                        if (s.SensorType == SensorType.Throughput && s.Name.Contains("Download"))
+                            snap.NetDownKbs = s.Value ?? 0;
+                    }
+                }
             }
 
-            // Total RAM from OS
             try
             {
                 var ci = new Microsoft.VisualBasic.Devices.ComputerInfo();
@@ -161,7 +186,7 @@ public class SensorReader : IDisposable
             }
             catch { if (snap.RamTotalGb <= 0) snap.RamTotalGb = 16f; }
             if (snap.RamUsedGb <= 0 && snap.RamTotalGb > 0)
-                snap.RamUsedGb = snap.RamTotalGb * 0.5f; // fallback
+                snap.RamUsedGb = snap.RamTotalGb * 0.5f;
         }
         catch { }
         snap.Time = DateTime.Now;

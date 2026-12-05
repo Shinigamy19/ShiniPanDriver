@@ -25,6 +25,8 @@ public class PanelSettings
     [JsonPropertyName("showClocks")] public bool ShowClocks { get; set; } = true;
     [JsonPropertyName("showFans")] public bool ShowFans { get; set; } = false;
     [JsonPropertyName("showNames")] public bool ShowNames { get; set; } = true;
+    [JsonPropertyName("showDisk")] public bool ShowDisk { get; set; } = true;
+    [JsonPropertyName("showNetwork")] public bool ShowNetwork { get; set; } = true;
     // Element positions (-1 = auto/default)
     [JsonPropertyName("titleX")] public int TitleX { get; set; } = -1;
     [JsonPropertyName("titleY")] public int TitleY { get; set; } = -1;

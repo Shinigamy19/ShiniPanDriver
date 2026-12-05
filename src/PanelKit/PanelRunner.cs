@@ -10,11 +10,68 @@ using PanelKit.Sensors;
 
 namespace PanelKit;
 
+public class BackendState
+{
+    public IPanelBackend Backend { get; }
+    public PanelSettings Settings { get; }
+    public SKBitmap? Background { get; set; }
+    public GifPlayer? GifPlayer { get; set; }
+
+    public BackendState(IPanelBackend backend, PanelSettings settings)
+    {
+        Backend = backend;
+        Settings = settings;
+        LoadMedia();
+    }
+
+    public void LoadMedia()
+    {
+        Background?.Dispose();
+        GifPlayer?.Dispose();
+        Background = null;
+        GifPlayer = null;
+
+        var imgPath = Settings.Image;
+        if (imgPath != null && File.Exists(imgPath))
+        {
+            var ext = Path.GetExtension(imgPath).ToLowerInvariant();
+            if (ext == ".gif")
+            {
+                GifPlayer = new GifPlayer(imgPath);
+            }
+            else if (ext == ".mp4" || ext == ".avi" || ext == ".mkv" || ext == ".mov" || ext == ".webm")
+            {
+                var gifPath = Path.Combine(Path.GetTempPath(), "panelkit_video.gif");
+                var psi = new System.Diagnostics.ProcessStartInfo("ffmpeg", $"-y -i \"{imgPath}\" -vf \"fps=10,scale=240:240:flags=lanczos\" -loop 0 \"{gifPath}\"")
+                { UseShellExecute = false, CreateNoWindow = true, RedirectStandardError = true };
+                using (var proc = System.Diagnostics.Process.Start(psi)) { proc?.WaitForExit(60000); }
+                if (File.Exists(gifPath)) GifPlayer = new GifPlayer(gifPath);
+            }
+            else
+            {
+                Background = SKBitmap.Decode(imgPath);
+            }
+        }
+    }
+
+    public SKBitmap? GetCurrentBackground()
+    {
+        if (GifPlayer != null) return GifPlayer.GetCurrentFrame();
+        return Background;
+    }
+
+    public void Dispose()
+    {
+        Background?.Dispose();
+        GifPlayer?.Dispose();
+    }
+}
+
 public static class PanelRunner
 {
     public static void Run(AppConfig cfg, CancellationToken ct, Action<string>? log = null)
     {
-        log ??= Console.WriteLine;
+        log ??= (msg) => { };
 
         SensorReader? sensors = null;
         if (cfg.Tx.Mode == "sensors" || cfg.Tx.Mode == "combined" || cfg.Fx.Mode == "sensors" || cfg.Fx.Mode == "combined")
@@ -24,20 +81,22 @@ public static class PanelRunner
             log("[runner] sensor reader opened");
         }
 
-        var backends = new System.Collections.Generic.List<IPanelBackend>();
+        var states = new System.Collections.Generic.List<BackendState>();
+
         if (cfg.Tx.Enabled)
         {
             var b = new DlsBackend(@"C:\Users\erosd\AppData\Local\Vmax\bin\Release", cfg.Tx.Port ?? "COM8");
-            if (b.Open()) { b.SetBrightness(cfg.Tx.Brightness); backends.Add(b); }
-            else log("[runner] TX backend failed to open");
+            if (b.Open()) { b.SetBrightness(cfg.Tx.Brightness); states.Add(new BackendState(b, cfg.Tx)); log($"TX916 opened ({b.Width}x{b.Height})"); }
+            else log("TX916 FAILED to open (Vmax running? COM8 blocked?)");
         }
         if (cfg.Fx.Enabled)
         {
             var b = new Fx360Backend();
-            if (b.Open()) { b.SetBrightness(cfg.Fx.Brightness); backends.Add(b); }
-            else log("[runner] FX backend failed to open");
+            if (b.Open()) { b.SetBrightness(cfg.Fx.Brightness); states.Add(new BackendState(b, cfg.Fx)); log("FX360 opened (240x240)"); }
+            else log("FX360 FAILED to open");
         }
-        if (backends.Count == 0)
+
+        if (states.Count == 0)
         {
             log("[runner] no backends opened");
             sensors?.Dispose();
@@ -46,24 +105,6 @@ public static class PanelRunner
 
         int effectiveFps = Math.Max(cfg.Tx.Fps, cfg.Fx.Fps);
         int frameMs = Math.Max(50, 1000 / Math.Max(1, effectiveFps));
-
-        SKBitmap? background = null;
-        GifPlayer? gifPlayer = null;
-        var imgPath = cfg.Tx.Image ?? cfg.Fx.Image;
-        if (imgPath != null && File.Exists(imgPath))
-        {
-            var ext = Path.GetExtension(imgPath).ToLowerInvariant();
-            if (ext == ".gif") { gifPlayer = new GifPlayer(imgPath); log($"[runner] loaded GIF ({gifPlayer.FrameCount} frames)"); }
-            else if (ext == ".mp4" || ext == ".avi" || ext == ".mkv" || ext == ".mov" || ext == ".webm")
-            {
-                var gifPath = Path.Combine(Path.GetTempPath(), "panelkit_video.gif");
-                var psi = new System.Diagnostics.ProcessStartInfo("ffmpeg", $"-y -i \"{imgPath}\" -vf \"fps=10,scale=240:240:flags=lanczos\" -loop 0 \"{gifPath}\"")
-                { UseShellExecute = false, CreateNoWindow = true, RedirectStandardError = true };
-                using (var proc = System.Diagnostics.Process.Start(psi)) { proc?.WaitForExit(60000); }
-                if (File.Exists(gifPath)) { gifPlayer = new GifPlayer(gifPath); log($"[runner] loaded video as GIF ({gifPlayer.FrameCount} frames)"); }
-            }
-            else { background = SKBitmap.Decode(imgPath); }
-        }
 
         string[]? slideshowFiles = null;
         if (cfg.Tx.ImageFolder != null && Directory.Exists(cfg.Tx.ImageFolder))
@@ -75,26 +116,27 @@ public static class PanelRunner
         while (!ct.IsCancellationRequested)
         {
             var sw = System.Diagnostics.Stopwatch.StartNew();
-            SKBitmap? frameBg = background;
-            if (gifPlayer != null) { frameBg?.Dispose(); frameBg = gifPlayer.GetCurrentFrame(); }
-            else if (slideshowFiles != null && slideshowFiles.Length > 0 && cfg.Tx.SlideshowSeconds > 0)
-            {
-                int idx = (frameNo / (effectiveFps * cfg.Tx.SlideshowSeconds)) % slideshowFiles.Length;
-                if (idx != slideshowIdx) { slideshowIdx = idx; frameBg?.Dispose(); frameBg = SKBitmap.Decode(slideshowFiles[idx]); }
-            }
-
             string title = $"PANELKIT  frame {frameNo++}";
             SensorSnapshot? snap = sensors?.Read();
 
-            foreach (var b in backends)
+            foreach (var state in states)
             {
                 try
                 {
-                    var settings = b.Name.StartsWith("TX") ? cfg.Tx : cfg.Fx;
-                    string? sensorText = (settings.Mode == "sensors" || settings.Mode == "combined")
-                        ? snap?.ToDisplayString(settings.ShowCpu, settings.ShowGpu, settings.ShowRam, settings.ShowClocks, settings.ShowFans, settings.ShowNames)
-                        : null;
+                    var settings = state.Settings;
+                    var b = state.Backend;
+
+                    // slideshow per backend
+                    SKBitmap? frameBg = state.GetCurrentBackground();
+                    if (slideshowFiles != null && slideshowFiles.Length > 0 && settings.SlideshowSeconds > 0)
+                    {
+                        int idx = (frameNo / (effectiveFps * settings.SlideshowSeconds)) % slideshowFiles.Length;
+                        if (idx != slideshowIdx) { slideshowIdx = idx; frameBg?.Dispose(); frameBg = SKBitmap.Decode(slideshowFiles[idx]); state.Background = frameBg; }
+                    }
+
+                    string? sensorText = (settings.Mode == "sensors" || settings.Mode == "combined") ? snap?.ToDisplayString(settings.ShowCpu, settings.ShowGpu, settings.ShowRam, settings.ShowClocks, settings.ShowFans, settings.ShowNames, settings.ShowDisk, settings.ShowNetwork) : null;
                     int rot = settings.Rotation != 0 ? settings.Rotation : b.RotationDegrees;
+
                     SKBitmap? bg = frameBg;
                     if (settings.Mode == "image" && settings.Image != null && File.Exists(settings.Image))
                     {
@@ -102,6 +144,7 @@ public static class PanelRunner
                         if (ext != ".gif" && ext != ".mp4" && ext != ".avi" && ext != ".mkv" && ext != ".mov" && ext != ".webm")
                             bg = SKBitmap.Decode(settings.Image);
                     }
+
                     var jpeg = FrameRenderer.Render(b.Width, b.Height, title, rot, bg, sensorText,
                         settings.TitleX, settings.TitleY, settings.SensorX, settings.SensorY, settings.ClockX, settings.ClockY);
                     b.PushFrame(jpeg);
@@ -112,9 +155,7 @@ public static class PanelRunner
             if (wait > 0) Thread.Sleep(wait);
         }
 
-        foreach (var b in backends) { try { b.Close(); } catch { } b.Dispose(); }
+        foreach (var state in states) { try { state.Backend.Close(); } catch { } state.Backend.Dispose(); state.Dispose(); }
         sensors?.Dispose();
-        background?.Dispose();
-        gifPlayer?.Dispose();
     }
 }
