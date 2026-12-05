@@ -48,6 +48,11 @@ public class ConfigForm : Form
 
     private TabControl _tabs = new();
 
+    // Drag state
+    private string? _dragElement; // "title", "sensors", "clock"
+    private int _dragOffsetX, _dragOffsetY;
+    private int _dragElemX, _dragElemY;
+
     public ConfigForm(string configPath)
     {
         _configPath = configPath;
@@ -67,7 +72,10 @@ public class ConfigForm : Form
 
         // Right: preview
         var previewLabel = new Label { Text = "Vista previa:", Location = new Point(400, 10), Size = new Size(300, 20), Font = new Font("Segoe UI", 9, FontStyle.Bold) };
-        _preview = new PictureBox { Location = new Point(400, 35), Size = new Size(280, 320), BorderStyle = BorderStyle.FixedSingle, SizeMode = PictureBoxSizeMode.Zoom, BackColor = Color.Black };
+        _preview = new PictureBox { Location = new Point(400, 35), Size = new Size(280, 320), BorderStyle = BorderStyle.FixedSingle, SizeMode = PictureBoxSizeMode.Zoom, BackColor = Color.Black, Cursor = Cursors.Cross };
+        _preview.MouseDown += Preview_MouseDown;
+        _preview.MouseMove += Preview_MouseMove;
+        _preview.MouseUp += Preview_MouseUp;
         var btnRefresh = new Button { Text = "Actualizar preview", Location = new Point(400, 365), Size = new Size(140, 28) };
         btnRefresh.Click += (_, _) => UpdatePreview();
         var hint = new Label { Text = "Posiciones: -1 = auto. Rotación se aplica al render.", Location = new Point(400, 400), Size = new Size(300, 30), Font = new Font("Segoe UI", 8), ForeColor = Color.Gray };
@@ -311,6 +319,111 @@ public class ConfigForm : Form
         ShowFans = _fxShowFans.Checked,
         ShowNames = _fxShowNames.Checked,
     };
+
+    // --- Drag and drop on preview ---
+    private PanelSettings GetCurrentSettings() => _isTx ? GetCurrentTxSettings() : GetCurrentFxSettings();
+
+    private (int w, int h) GetPanelSize() => _isTx ? (462, 1920) : (240, 240);
+
+    private (int x, int y) GetElemPos(string elem, PanelSettings s, int w, int h)
+    {
+        int tx = s.TitleX >= 0 ? s.TitleX : 24;
+        int ty = s.TitleY >= 0 ? s.TitleY : Math.Max(40, h / 8);
+        int sx = s.SensorX >= 0 ? s.SensorX : 24;
+        int sy = s.SensorY >= 0 ? s.SensorY : Math.Max(120, h / 2);
+        int cx = s.ClockX >= 0 ? s.ClockX : 24;
+        int cy = s.ClockY >= 0 ? s.ClockY : Math.Max(80, h / 4);
+        return elem switch
+        {
+            "title" => (tx, ty),
+            "sensors" => (sx, sy),
+            "clock" => (cx, cy),
+            _ => (0, 0)
+        };
+    }
+
+    private (int imgX, int imgY) PictureBoxToImage(int mx, int my)
+    {
+        var (w, h) = GetPanelSize();
+        if (_preview.Image == null) return (mx, my);
+        double scaleX = (double)_preview.Width / w;
+        double scaleY = (double)_preview.Height / h;
+        double scale = Math.Min(scaleX, scaleY);
+        int offX = (int)((_preview.Width - w * scale) / 2);
+        int offY = (int)((_preview.Height - h * scale) / 2);
+        int ix = (int)((mx - offX) / scale);
+        int iy = (int)((my - offY) / scale);
+        return (Math.Max(0, Math.Min(w, ix)), Math.Max(0, Math.Min(h, iy)));
+    }
+
+    private string? FindNearestElement(int mx, int my)
+    {
+        var (w, h) = GetPanelSize();
+        var s = GetCurrentSettings();
+        string[] elems = { "title", "clock", "sensors" };
+        string? best = null;
+        double bestDist = 40; // max 40px in image coords... but we work in preview coords
+        // Convert element positions to preview coords
+        foreach (var elem in elems)
+        {
+            var (ex, ey) = GetElemPos(elem, s, w, h);
+            double scaleX = Math.Min((double)_preview.Width / w, (double)_preview.Height / h);
+            int offX = (int)((_preview.Width - w * scaleX) / 2);
+            int offY = (int)((_preview.Height - h * scaleX) / 2);
+            int px = (int)(ex * scaleX + offX);
+            int py = (int)(ey * scaleX + offY);
+            double dist = Math.Sqrt((mx - px) * (mx - px) + (my - py) * (my - py));
+            if (dist < bestDist) { bestDist = dist; best = elem; }
+        }
+        return best;
+    }
+
+    private void Preview_MouseDown(object? sender, MouseEventArgs e)
+    {
+        if (e.Button != MouseButtons.Left) return;
+        var elem = FindNearestElement(e.X, e.Y);
+        if (elem == null) return;
+        _dragElement = elem;
+        var (w, h) = GetPanelSize();
+        var s = GetCurrentSettings();
+        var (ex, ey) = GetElemPos(elem, s, w, h);
+        double scale = Math.Min((double)_preview.Width / w, (double)_preview.Height / h);
+        int offX = (int)((_preview.Width - w * scale) / 2);
+        int offY = (int)((_preview.Height - h * scale) / 2);
+        _dragOffsetX = (int)(e.X - (ex * scale + offX));
+        _dragOffsetY = (int)(e.Y - (ey * scale + offY));
+        _dragElemX = ex;
+        _dragElemY = ey;
+    }
+
+    private void Preview_MouseMove(object? sender, MouseEventArgs e)
+    {
+        if (_dragElement == null) return;
+        var (ix, iy) = PictureBoxToImage(e.X - _dragOffsetX, e.Y - _dragOffsetY);
+        _dragElemX = ix;
+        _dragElemY = iy;
+
+        // Update the corresponding NumericUpDowns
+        var (txX, txY, sxX, sxY, cxX, cxY, isTx) = GetPositionControls();
+        if (_dragElement == "title") { txX.Value = ix; txY.Value = iy; }
+        else if (_dragElement == "sensors") { sxX.Value = ix; sxY.Value = iy; }
+        else if (_dragElement == "clock") { cxX.Value = ix; cxY.Value = iy; }
+
+        UpdatePreview();
+    }
+
+    private void Preview_MouseUp(object? sender, MouseEventArgs e)
+    {
+        _dragElement = null;
+    }
+
+    private (NumericUpDown txX, NumericUpDown txY, NumericUpDown sxX, NumericUpDown sxY, NumericUpDown cxX, NumericUpDown cxY, bool isTx) GetPositionControls()
+    {
+        if (_isTx)
+            return (_txTitleX, _txTitleY, _txSensorX, _txSensorY, _txClockX, _txClockY, true);
+        else
+            return (_fxTitleX, _fxTitleY, _fxSensorX, _fxSensorY, _fxClockX, _fxClockY, true);
+    }
 
     private void Save()
     {
