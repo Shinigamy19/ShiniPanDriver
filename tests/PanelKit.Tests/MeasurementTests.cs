@@ -37,7 +37,7 @@ public class MeasurementTests
         Assert.Contains("°C", overlay[0].text);
         Assert.Equal(10, overlay[0].x);
         Assert.Equal(20, overlay[0].y);
-        Assert.Equal(8, overlay[1].text.Length); // HH:mm:ss
+        Assert.Matches(@"^TIME: \d{2}:\d{2}:\d{2}$", overlay[1].text);
         Assert.Equal(30, overlay[1].x);
     }
 
@@ -58,6 +58,61 @@ public class MeasurementTests
         Assert.True(jpeg.Length > 100);
         Assert.Equal(0xFF, jpeg[0]);
         Assert.Equal(0xD8, jpeg[1]);
+    }
+
+    [Fact]
+    public void BuildOverlay_WithCustomTitle_PrefixesValue()
+    {
+        var elements = new List<PlacedElement>
+        {
+            new() { Id = "cpuTemp", X = 1, Y = 2, Title = "Procesador" },
+        };
+        var overlay = Measurements.BuildOverlay(elements, Measurements.Sample());
+        Assert.StartsWith("Procesador: ", overlay[0].text);
+        Assert.Contains("°C", overlay[0].text);
+    }
+
+    [Fact]
+    public void BuildOverlay_ShowTitleFalse_RendersValueOnly()
+    {
+        var elements = new List<PlacedElement>
+        {
+            new() { Id = "cpuTemp", X = 1, Y = 2, Title = "Procesador", ShowTitle = false },
+        };
+        var overlay = Measurements.BuildOverlay(elements, Measurements.Sample());
+        Assert.DoesNotContain(":", overlay[0].text);
+        Assert.Contains("°C", overlay[0].text);
+    }
+
+    [Fact]
+    public void BuildOverlay_EmptyTitle_FallsBackToBadge()
+    {
+        var elements = new List<PlacedElement>
+        {
+            new() { Id = "cpuTemp", X = 1, Y = 2, Title = "", ShowTitle = true },
+        };
+        var overlay = Measurements.BuildOverlay(elements, Measurements.Sample());
+        Assert.StartsWith("CPU: ", overlay[0].text);
+    }
+
+    [Fact]
+    public void PlacedElement_TitleAndShowTitle_Serialize()
+    {
+        var cfg = new AppConfig();
+        cfg.Tx.Elements.Add(new PlacedElement { Id = "gpuTemp", X = 3, Y = 4, Title = "Placa", ShowTitle = false });
+        var path = Path.Combine(Path.GetTempPath(), $"panelkit_test_{System.Guid.NewGuid():N}.json");
+        try
+        {
+            cfg.Save(path);
+            var loaded = AppConfig.Load(path);
+            Assert.Single(loaded.Tx.Elements);
+            Assert.Equal("Placa", loaded.Tx.Elements[0].Title);
+            Assert.False(loaded.Tx.Elements[0].ShowTitle);
+        }
+        finally
+        {
+            if (File.Exists(path)) File.Delete(path);
+        }
     }
 
     [Fact]

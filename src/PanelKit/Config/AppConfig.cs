@@ -43,6 +43,12 @@ public class PlacedElement
     [JsonPropertyName("id")] public string Id { get; set; } = "";
     [JsonPropertyName("x")] public int X { get; set; }
     [JsonPropertyName("y")] public int Y { get; set; }
+
+    /// <summary>Optional label shown before the value (e.g. "CPU"). Null/empty falls back to the measurement badge.</summary>
+    [JsonPropertyName("title")] public string? Title { get; set; }
+
+    /// <summary>When false only the value is rendered, without the label.</summary>
+    [JsonPropertyName("showTitle")] public bool ShowTitle { get; set; } = true;
 }
 
 public class AppConfig

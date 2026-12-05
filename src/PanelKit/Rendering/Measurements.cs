@@ -84,8 +84,16 @@ public static class Measurements
         {
             var m = Find(e.Id);
             if (m == null) continue;
-            var text = m.Format(snap);
-            if (!string.IsNullOrEmpty(text)) result.Add((text, e.X, e.Y));
+            var value = m.Format(snap);
+            if (string.IsNullOrEmpty(value)) continue;
+
+            // Vendor behaviour: label is optional and editable; empty title falls back to the badge.
+            string? title = null;
+            if (e.ShowTitle)
+            {
+                title = string.IsNullOrEmpty(e.Title) ? m.Badge : e.Title;
+            }
+            result.Add((title == null ? value : $"{title}: {value}", e.X, e.Y));
         }
         return result;
     }

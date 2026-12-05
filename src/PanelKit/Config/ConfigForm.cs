@@ -48,6 +48,8 @@ public class ConfigForm : Form
     private TextBox? _deviceInfo;
     private ListBox? _placedList;
     private NumericUpDown? _placedX, _placedY;
+    private TextBox? _placedTitle;
+    private RadioButton? _titleShowYes, _titleShowNo;
 
     // Drag state
     private string? _dragElement;
@@ -220,6 +222,7 @@ public class ConfigForm : Form
         _titleX = _titleY = _sensorX = _sensorY = _clockX = _clockY = null;
         _deviceInfo = null;
         _placedList = null; _placedX = null; _placedY = null;
+        _placedTitle = null; _titleShowYes = null; _titleShowNo = null;
 
         switch (_section)
         {
@@ -430,7 +433,7 @@ public class ConfigForm : Form
         _placedList = new ListBox
         {
             Location = new Point(8, 34),
-            Size = new Size(414, 170),
+            Size = new Size(414, 142),
             BackColor = Color.FromArgb(24, 24, 34),
             ForeColor = Color.White,
             BorderStyle = BorderStyle.FixedSingle,
@@ -438,7 +441,7 @@ public class ConfigForm : Form
         _placedList.SelectedIndexChanged += (_, _) => LoadSelectedPlaced();
         _rightPanel.Controls.Add(_placedList);
 
-        int y = 212;
+        int y = 184;
         AddRightLabel("X:", 12, y);
         _placedX = MakeNum(60, y, -1, 9999, 0);
         AddRightLabel("Y:", 170, y);
@@ -452,16 +455,52 @@ public class ConfigForm : Form
         _rightPanel.Controls.Add(btnRemove);
         y += 36;
 
+        // --- Vendor-style per-element properties: editable title + show/hide ---
+        AddRightLabel("Título:", 12, y);
+        y += 22;
+        _placedTitle = new TextBox
+        {
+            Location = new Point(8, y),
+            Size = new Size(414, 24),
+            BackColor = Color.FromArgb(24, 24, 34),
+            ForeColor = Color.White,
+            BorderStyle = BorderStyle.FixedSingle,
+        };
+        _placedTitle.TextChanged += (_, _) => UpdateSelectedPlaced();
+        _rightPanel.Controls.Add(_placedTitle);
+        y += 32;
+
+        AddRightLabel("Mostrar título:", 12, y);
+        _titleShowYes = new RadioButton
+        {
+            Text = "Mostrar",
+            Location = new Point(140, y - 3),
+            Size = new Size(90, 22),
+            ForeColor = Color.White,
+            Checked = true,
+        };
+        _titleShowNo = new RadioButton
+        {
+            Text = "Ocultar",
+            Location = new Point(240, y - 3),
+            Size = new Size(90, 22),
+            ForeColor = Color.White,
+        };
+        _titleShowYes.CheckedChanged += (_, _) => UpdateSelectedPlaced();
+        _titleShowNo.CheckedChanged += (_, _) => UpdateSelectedPlaced();
+        _rightPanel.Controls.AddRange(new Control[] { _titleShowYes, _titleShowNo });
+        y += 30;
+
         var hint = new Label
         {
-            Text = "Arrastrá una medición desde la izquierda\nsobre el preview para colocarla.\nSeleccioná una de la lista para moverla\no quitarla.",
+            Text = "Arrastrá una medición desde la izquierda sobre el preview.\nElegí una de la lista para editar título, posición u ocultarla.",
             Location = new Point(12, y),
-            Size = new Size(410, 64),
+            Size = new Size(410, 44),
             Font = new Font("Segoe UI", 8),
             ForeColor = Color.Gray,
         };
         _rightPanel.Controls.Add(hint);
-        y += 74;
+        y += 54;
 
         AddRightLabel("Dispositivo:", 12, y);
         y += 24;
@@ -543,25 +582,44 @@ public class ConfigForm : Form
             _placedList.SelectedIndex = 0;
     }
 
+    private bool _loadingPlaced;
+
     private void LoadSelectedPlaced()
     {
         if (_placedList == null || _placedX == null || _placedY == null) return;
         int i = _placedList.SelectedIndex;
         if (i < 0 || i >= Cur.Elements.Count) return;
         var e = Cur.Elements[i];
-        _placedX.Value = Math.Max(-1, Math.Min(9999, e.X));
-        _placedY.Value = Math.Max(-1, Math.Min(9999, e.Y));
+
+        // Suppress write-back while pushing model -> controls.
+        _loadingPlaced = true;
+        try
+        {
+            _placedX.Value = Math.Max(-1, Math.Min(9999, e.X));
+            _placedY.Value = Math.Max(-1, Math.Min(9999, e.Y));
+            if (_placedTitle != null) _placedTitle.Text = e.Title ?? "";
+            if (_titleShowYes != null) _titleShowYes.Checked = e.ShowTitle;
+            if (_titleShowNo != null) _titleShowNo.Checked = !e.ShowTitle;
+        }
+        finally { _loadingPlaced = false; }
     }
 
     private void UpdateSelectedPlaced()
     {
+        if (_loadingPlaced) return;
         if (_placedList == null || _placedX == null || _placedY == null) return;
         int i = _placedList.SelectedIndex;
         if (i < 0 || i >= Cur.Elements.Count) return;
-        Cur.Elements[i].X = (int)_placedX.Value;
-        Cur.Elements[i].Y = (int)_placedY.Value;
-        var m = Measurements.Find(Cur.Elements[i].Id);
-        _placedList.Items[i] = $"{m?.Label ?? Cur.Elements[i].Id}  ({Cur.Elements[i].X},{Cur.Elements[i].Y})";
+        var el = Cur.Elements[i];
+        el.X = (int)_placedX.Value;
+        el.Y = (int)_placedY.Value;
+        if (_placedTitle != null) el.Title = _placedTitle.Text;
+        if (_titleShowYes != null) el.ShowTitle = _titleShowYes.Checked;
+
+        var m = Measurements.Find(el.Id);
+        string label = m?.Label ?? el.Id;
+        if (!el.ShowTitle) label += "  [sin título]";
+        _placedList.Items[i] = $"{label}  ({el.X},{el.Y})";
         UpdatePreview();
     }
 
@@ -576,7 +634,8 @@ public class ConfigForm : Form
         }
         else
         {
-            Cur.Elements.Add(new PlacedElement { Id = id, X = x, Y = y });
+            var m = Measurements.Find(id);
+            Cur.Elements.Add(new PlacedElement { Id = id, X = x, Y = y, Title = m?.Badge ?? m?.Label ?? id });
             RefreshPlacedList(Cur.Elements.Count - 1);
         }
         UpdatePreview();
