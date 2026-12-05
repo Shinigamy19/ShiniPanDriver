@@ -258,8 +258,25 @@ public class ConfigForm : Form
             if (settings.Image != null && File.Exists(settings.Image))
             {
                 var ext = Path.GetExtension(settings.Image).ToLowerInvariant();
-                if (ext == ".gif" || ext == ".mp4" || ext == ".avi" || ext == ".mkv" || ext == ".mov" || ext == ".webm")
-                    bg = null;
+                if (ext == ".gif")
+                {
+                    // Load first frame of GIF for preview
+                    try
+                    {
+                        using var gif = System.Drawing.Image.FromFile(settings.Image);
+                        using var memStream = new System.IO.MemoryStream();
+                        gif.Save(memStream, System.Drawing.Imaging.ImageFormat.Png);
+                        memStream.Position = 0;
+                        using var skData = SkiaSharp.SKData.Create(memStream);
+                        using var skImg = SkiaSharp.SKImage.FromEncodedData(skData);
+                        bg = new SkiaSharp.SKBitmap(skImg.Width, skImg.Height);
+                        using var canvas = new SkiaSharp.SKCanvas(bg);
+                        canvas.DrawImage(skImg, 0, 0);
+                    }
+                    catch { bg = null; }
+                }
+                else if (ext == ".mp4" || ext == ".avi" || ext == ".mkv" || ext == ".mov" || ext == ".webm")
+                    bg = null; // video: can't preview easily
                 else
                     bg = SKBitmap.Decode(settings.Image);
             }
