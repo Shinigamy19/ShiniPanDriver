@@ -57,7 +57,9 @@ PanelKit.exe --uninstall-service
 
 ## Personalization
 
-PanelKit reads `panelkit.json` from the working directory (or `--config path`). Per-panel settings:
+PanelKit includes a **visual config editor** (click "Configuración" in the app window or tray menu). Settings are saved to `panelkit.json`.
+
+Alternatively, edit `panelkit.json` directly. Per-panel settings:
 
 ```json
 {
