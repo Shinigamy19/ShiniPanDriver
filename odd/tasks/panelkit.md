@@ -52,3 +52,4 @@ Test runner: dotnet test (xUnit) + manual hardware verification via elevated pro
 - 2026-12-04: Animated GIF support (GifPlayer). Commit 5f1b246.
 - 2026-12-04: Video/MP4 support via FFmpeg. Commit dd795da.
 - 2026-12-04: WinExe tray app (NotifyIcon) with Start/Stop/Config/Exit. Commits 412250d, bde6a71.
+- 2026-12-04: Fixed WinExe build (PlatformTarget x64, removed RuntimeIdentifier). Commit fc33708. Window now shows correctly.
