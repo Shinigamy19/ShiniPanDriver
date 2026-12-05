@@ -555,16 +555,69 @@ public class ConfigForm : Form
         tile.Controls.Add(badge);
         tile.Controls.Add(name);
 
-        // Drag out of the gallery onto the preview
+        // Hover feedback so the tiles read as buttons.
+        var normal = tile.BackColor;
+        var hover = Color.FromArgb(62, 62, 84);
+        tile.MouseEnter += (_, _) => tile.BackColor = hover;
+        tile.MouseLeave += (_, _) => tile.BackColor = normal;
+
+        // Click-vs-drag: a plain click adds the element, a drag past the system
+        // drag threshold drops it at the release point.
+        Point dragStart = Point.Empty;
+        bool dragging = false;
+
         tile.MouseDown += (_, e) =>
         {
             if (e.Button == MouseButtons.Left)
-                tile.DoDragDrop(m.Id, DragDropEffects.Move);
+            {
+                dragStart = e.Location;
+                dragging = false;
+            }
         };
-        // Fallback: double-click adds at a default position
-        tile.DoubleClick += (_, _) => AddPlacedElement(m.Id, 40, 80);
+        tile.MouseMove += (_, e) =>
+        {
+            if (e.Button != MouseButtons.Left || dragging) return;
+            if (Math.Abs(e.X - dragStart.X) < SystemInformation.DragSize.Width / 2 &&
+                Math.Abs(e.Y - dragStart.Y) < SystemInformation.DragSize.Height / 2) return;
+            dragging = true;
+            tile.DoDragDrop(m.Id, DragDropEffects.Move);
+        };
+        tile.MouseUp += (_, e) =>
+        {
+            if (e.Button == MouseButtons.Left && !dragging)
+                ClickAddElement(m.Id);
+            dragging = false;
+        };
+        tile.DoubleClick += (_, _) => ClickAddElement(m.Id);
 
         return tile;
+    }
+
+    /// <summary>Gallery tile click: select the element if already placed, otherwise add it.</summary>
+    private void ClickAddElement(string id)
+    {
+        int existing = Cur.Elements.FindIndex(e => e.Id == id);
+        if (existing >= 0)
+        {
+            RefreshPlacedList(existing);
+            return;
+        }
+
+        var (x, y) = DefaultElementPosition();
+        var m = Measurements.Find(id);
+        Cur.Elements.Add(new PlacedElement { Id = id, X = x, Y = y, Title = m?.Badge ?? m?.Label ?? id });
+        RefreshPlacedList(Cur.Elements.Count - 1);
+        UpdatePreview();
+    }
+
+    /// <summary>Stacks new elements so repeated clicks do not pile up in one spot.</summary>
+    private (int x, int y) DefaultElementPosition()
+    {
+        var (w, h) = GetPanelSize();
+        int n = Cur.Elements.Count;
+        if (h > w) // portrait panel (TX916): column down the left edge
+            return (40, 80 + n * 70);
+        return (16 + (n % 2) * 112, 16 + (n / 2) * 56); // square/landscape (FX360): 2-column grid
     }
 
     private void RefreshPlacedList(int selectIndex = -1)
