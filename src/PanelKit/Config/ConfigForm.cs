@@ -310,6 +310,14 @@ public class ConfigForm : Form
         browseImg.Click += (_, _) => BrowseImage();
         _imageBox.TextChanged += (_, _) => { s.Image = string.IsNullOrWhiteSpace(_imageBox.Text) ? null : _imageBox.Text; UpdatePreview(); };
         _rightPanel.Controls.AddRange(new Control[] { _imageBox, browseImg });
+        y += 34;
+
+        // Vendor-style background selector: Select Background + Reset
+        var selectBg = MakeButton("Select Background", 130, y, 150, 28);
+        selectBg.Click += (_, _) => SelectBackground();
+        var resetBg = MakeButton("Reset", 286, y, 80, 28);
+        resetBg.Click += (_, _) => ResetBackground();
+        _rightPanel.Controls.AddRange(new Control[] { selectBg, resetBg });
         y += 40;
 
         AddRightLabel("Brillo:", 12, y);
@@ -889,6 +897,24 @@ public class ConfigForm : Form
             RefreshFileList();
             UpdatePreview();
         }
+    }
+
+    private void SelectBackground()
+    {
+        using var dlg = new OpenFileDialog { Filter = "Images|*.png;*.jpg;*.jpeg;*.bmp;*.gif|All|*.*" };
+        if (dlg.ShowDialog() == DialogResult.OK)
+        {
+            Cur.Image = dlg.FileName;
+            if (_imageBox != null) _imageBox.Text = dlg.FileName;
+            UpdatePreview();
+        }
+    }
+
+    private void ResetBackground()
+    {
+        Cur.Image = null;
+        if (_imageBox != null) _imageBox.Text = "";
+        UpdatePreview();
     }
 
     private void BrowseFolder()
