@@ -56,6 +56,12 @@ public class ConfigForm : Form
     private RadioButton? _titleShowYes, _titleShowNo;
     private ComboBox? _placedWidget;
 
+    // Gallery pagination
+    private FlowLayoutPanel? _gallery;
+    private FlowLayoutPanel? _galleryPager;
+    private int _galleryPage = 0;
+    private const int GalleryTilesPerPage = 8;
+
     private static string WidgetToCombo(string widget) => widget switch
     {
         "bar" => "Barra de progreso",
@@ -246,6 +252,7 @@ public class ConfigForm : Form
         _deviceInfo = null;
         _placedList = null; _placedX = null; _placedY = null;
         _placedTitle = null; _titleShowYes = null; _titleShowNo = null; _placedWidget = null;
+        _gallery = null; _galleryPager = null; _galleryPage = 0;
 
         switch (_section)
         {
@@ -488,17 +495,31 @@ public class ConfigForm : Form
 
         // --- Left: measurement gallery (vendor-style tiles) ---
         AddSectionLabel(_leftPanel, "Mediciones (arrastrá al preview)");
-        var gallery = new FlowLayoutPanel
+        _gallery = new FlowLayoutPanel
         {
             Location = new Point(4, 32),
-            Size = new Size(242, 600),
+            Size = new Size(242, 550),
             AutoScroll = true,
             BackColor = Color.FromArgb(24, 24, 34),
             Padding = new Padding(4),
         };
         foreach (var m in Measurements.All)
-            gallery.Controls.Add(MakeMeasurementTile(m));
-        _leftPanel.Controls.Add(gallery);
+            _gallery.Controls.Add(MakeMeasurementTile(m));
+        _leftPanel.Controls.Add(_gallery);
+
+        // Pagination dots (vendor-style)
+        _galleryPager = new FlowLayoutPanel
+        {
+            Location = new Point(4, 588),
+            Size = new Size(242, 32),
+            FlowDirection = FlowDirection.LeftToRight,
+            BackColor = Color.FromArgb(24, 24, 34),
+            WrapContents = false,
+        };
+        _leftPanel.Controls.Add(_galleryPager);
+        BuildGalleryPager();
+
+        _leftPanel.Controls.Add(_gallery);
 
         // --- Right: placed elements + device info ---
         AddSectionLabel(_rightPanel, "Elementos en pantalla");
@@ -621,6 +642,47 @@ public class ConfigForm : Form
         _rightPanel.Controls.Add(_deviceInfo);
 
         RefreshPlacedList();
+        BuildGalleryPager();
+    }
+
+    /// <summary>Rebuilds the pagination dots for the measurement gallery.</summary>
+    private void BuildGalleryPager()
+    {
+        if (_galleryPager == null || _gallery == null) return;
+        _galleryPager.Controls.Clear();
+        int total = Measurements.All.Length;
+        int pages = (int)Math.Ceiling(total / (double)GalleryTilesPerPage);
+        if (pages <= 1) return;
+
+        for (int i = 0; i < pages; i++)
+        {
+            var dot = new Label
+            {
+                Text = "●",
+                AutoSize = true,
+                Font = new Font("Segoe UI", 10),
+                ForeColor = i == _galleryPage ? Color.FromArgb(255, 190, 60) : Color.FromArgb(100, 100, 120),
+                Cursor = Cursors.Hand,
+                Margin = new Padding(4, 8, 4, 4),
+                Tag = i,
+            };
+            int page = i;
+            dot.Click += (_, _) => { _galleryPage = page; ApplyGalleryPage(); };
+            _galleryPager.Controls.Add(dot);
+        }
+    }
+
+    /// <summary>Shows only the tiles belonging to the current gallery page.</summary>
+    private void ApplyGalleryPage()
+    {
+        if (_gallery == null) return;
+        int start = _galleryPage * GalleryTilesPerPage;
+        int end = Math.Min(start + GalleryTilesPerPage, _gallery.Controls.Count);
+        for (int i = 0; i < _gallery.Controls.Count; i++)
+        {
+            _gallery.Controls[i].Visible = i >= start && i < end;
+        }
+        BuildGalleryPager();
     }
 
     private Panel MakeMeasurementTile(Measurement m)
