@@ -233,4 +233,14 @@ public class MeasurementTests
         Assert.Equal(0xFF, jpeg[0]);
         Assert.Equal(0xD8, jpeg[1]);
     }
+
+    [Fact]
+    public void BuildOverlay_CarriesPerElementColorAndSize()
+    {
+        var overlay = Measurements.BuildOverlay(
+            new List<PlacedElement> { new() { Id = "cpuTemp", Color = "#FF0000", FontSize = 30 } },
+            Measurements.Sample());
+        Assert.Equal("#FF0000", overlay[0].color);
+        Assert.Equal(30f, overlay[0].size);
+    }
 }

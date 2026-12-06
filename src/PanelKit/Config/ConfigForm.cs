@@ -55,6 +55,15 @@ public class ConfigForm : Form
     private TextBox? _placedTitle;
     private RadioButton? _titleShowYes, _titleShowNo;
     private ComboBox? _placedWidget;
+    private NumericUpDown? _placedSize;
+    private Button? _placedColor;
+    private ComboBox? _fit;
+
+    // Preview caches: decoding the source on every drag/mouse move made the preview lag.
+    private string? _bgKey;
+    private SKBitmap? _bgCache;
+    private readonly Dictionary<string, Image?> _thumbs = new(StringComparer.OrdinalIgnoreCase);
+    private const int ThumbSize = 48;
 
     // Gallery pagination
     private FlowLayoutPanel? _gallery;
@@ -252,6 +261,7 @@ public class ConfigForm : Form
         _deviceInfo = null;
         _placedList = null; _placedX = null; _placedY = null;
         _placedTitle = null; _titleShowYes = null; _titleShowNo = null; _placedWidget = null;
+        _placedSize = null; _placedColor = null; _fit = null;
         _gallery = null; _galleryPager = null; _galleryPage = 0;
 
         switch (_section)
@@ -277,14 +287,7 @@ public class ConfigForm : Form
 
         // --- Left: file list ---
         AddSectionLabel(_leftPanel, "Archivos");
-        _fileList = new ListBox
-        {
-            Location = new Point(8, 34),
-            Size = new Size(234, 520),
-            BackColor = Color.FromArgb(24, 24, 34),
-            ForeColor = Color.White,
-            BorderStyle = BorderStyle.FixedSingle,
-        };
+        _fileList = MakeFileList(new Point(8, 34), new Size(234, 520));
         _fileList.DoubleClick += (_, _) =>
         {
             if (_fileList.SelectedItem is string p && File.Exists(p)) { s.Image = p; UpdatePreview(); RefreshFileList(); }
@@ -326,6 +329,14 @@ public class ConfigForm : Form
         resetBg.Click += (_, _) => ResetBackground();
         _rightPanel.Controls.AddRange(new Control[] { selectBg, resetBg });
         y += 40;
+
+        AddRightLabel("Ajuste:", 12, y);
+        _fit = new ComboBox { Location = new Point(130, y), Size = new Size(230, 24), DropDownStyle = ComboBoxStyle.DropDownList, BackColor = Color.FromArgb(24, 24, 34), ForeColor = Color.White };
+        _fit.Items.AddRange(new object[] { "Rellenar (recorta)", "Ajustar (barras)", "Estirar" });
+        _fit.SelectedIndex = s.Fit == "contain" ? 1 : s.Fit == "stretch" ? 2 : 0;
+        _fit.SelectedIndexChanged += (_, _) => { s.Fit = _fit.SelectedIndex == 1 ? "contain" : _fit.SelectedIndex == 2 ? "stretch" : "cover"; UpdatePreview(); };
+        _rightPanel.Controls.Add(_fit);
+        y += 34;
 
         AddRightLabel("Brillo:", 12, y);
         _brightness = new TrackBar { Location = new Point(130, y - 6), Size = new Size(200, 30), Minimum = 0, Maximum = 100, Value = Math.Max(0, Math.Min(100, s.Brightness)), TickStyle = TickStyle.None };
@@ -465,14 +476,7 @@ public class ConfigForm : Form
         _leftPanel.Controls.AddRange(new Control[] { _folderBox, browseF });
         y += 34;
 
-        _fileList = new ListBox
-        {
-            Location = new Point(8, y),
-            Size = new Size(234, 480),
-            BackColor = Color.FromArgb(24, 24, 34),
-            ForeColor = Color.White,
-            BorderStyle = BorderStyle.FixedSingle,
-        };
+        _fileList = MakeFileList(new Point(8, y), new Size(234, 480));
         _leftPanel.Controls.Add(_fileList);
         RefreshFileList();
 
@@ -596,6 +600,16 @@ public class ConfigForm : Form
         _placedWidget.Items.AddRange(new object[] { "Texto", "Barra de progreso", "Gauge circular" });
         _placedWidget.SelectedIndexChanged += (_, _) => UpdateSelectedPlaced();
         _rightPanel.Controls.Add(_placedWidget);
+        y += 34;
+
+        // --- Per-element font size (0 = auto) and colour, like the vendor apps ---
+        AddRightLabel("Tamaño:", 12, y);
+        _placedSize = MakeNum(130, y - 3, 0, 200, 0);
+        _placedSize.ValueChanged += (_, _) => UpdateSelectedPlaced();
+        AddRightLabel("Color:", 240, y);
+        _placedColor = MakeButton("", 300, y - 4, 110, 26);
+        _placedColor.Click += (_, _) => PickPlacedColor();
+        _rightPanel.Controls.AddRange(new Control[] { _placedSize, _placedColor });
         y += 34;
 
         // --- Layout: free positions vs ID-COOLING round window ---
@@ -826,6 +840,8 @@ public class ConfigForm : Form
             if (_titleShowYes != null) _titleShowYes.Checked = e.ShowTitle;
             if (_titleShowNo != null) _titleShowNo.Checked = !e.ShowTitle;
             if (_placedWidget != null) _placedWidget.SelectedIndex = e.Widget switch { "bar" => 1, "gauge" => 2, _ => 0 };
+            if (_placedSize != null) _placedSize.Value = (decimal)Math.Max(0, Math.Min(200, e.FontSize));
+            ShowPlacedColor(e.Color);
         }
         finally { _loadingPlaced = false; }
     }
@@ -843,6 +859,7 @@ public class ConfigForm : Form
         if (_titleShowYes != null) el.ShowTitle = _titleShowYes.Checked;
         if (_placedWidget != null && _placedWidget.SelectedIndex >= 0)
             el.Widget = ComboToWidget(_placedWidget.SelectedIndex);
+        if (_placedSize != null) el.FontSize = (float)_placedSize.Value;
 
         var m = Measurements.Find(el.Id);
         _placedList.Items[i] = PlacedListLabel(el);
@@ -931,6 +948,129 @@ public class ConfigForm : Form
         _rightPanel.Controls.Add(lbl);
     }
 
+    private void ShowPlacedColor(string? hex)
+    {
+        if (_placedColor == null) return;
+        var c = FrameRenderer.ParseColor(hex);
+        _placedColor.BackColor = Color.FromArgb(c.Red, c.Green, c.Blue);
+        _placedColor.ForeColor = c.Red + c.Green + c.Blue > 380 ? Color.Black : Color.White;
+        _placedColor.Text = string.IsNullOrEmpty(hex) ? "Blanco" : hex;
+    }
+
+    private void PickPlacedColor()
+    {
+        if (_placedList == null) return;
+        int i = _placedList.SelectedIndex;
+        if (i < 0 || i >= Cur.Elements.Count) return;
+        var el = Cur.Elements[i];
+        var cur = FrameRenderer.ParseColor(el.Color);
+        using var dlg = new ColorDialog { FullOpen = true, Color = Color.FromArgb(cur.Red, cur.Green, cur.Blue) };
+        if (dlg.ShowDialog(this) != DialogResult.OK) return;
+        el.Color = $"#{dlg.Color.R:X2}{dlg.Color.G:X2}{dlg.Color.B:X2}";
+        ShowPlacedColor(el.Color);
+        UpdatePreview();
+    }
+
+    /// <summary>File list with a thumbnail per entry (owner-drawn, thumbnails cached).</summary>
+    private ListBox MakeFileList(Point location, Size size)
+    {
+        var list = new ListBox
+        {
+            Location = location,
+            Size = size,
+            BackColor = Color.FromArgb(24, 24, 34),
+            ForeColor = Color.White,
+            BorderStyle = BorderStyle.FixedSingle,
+            DrawMode = DrawMode.OwnerDrawFixed,
+            ItemHeight = ThumbSize + 8,
+            IntegralHeight = false,
+        };
+        list.DrawItem += (_, e) =>
+        {
+            if (e.Index < 0) return;
+            var path = (string)list.Items[e.Index];
+            bool selected = (e.State & DrawItemState.Selected) != 0;
+            bool active = string.Equals(path, Cur.Image, StringComparison.OrdinalIgnoreCase);
+            using (var bg = new SolidBrush(selected ? Color.FromArgb(60, 70, 110) : Color.FromArgb(24, 24, 34)))
+                e.Graphics.FillRectangle(bg, e.Bounds);
+            var thumbRect = new Rectangle(e.Bounds.X + 4, e.Bounds.Y + 4, ThumbSize, ThumbSize);
+            var thumb = GetThumb(path);
+            if (thumb != null) e.Graphics.DrawImage(thumb, thumbRect);
+            else e.Graphics.DrawRectangle(Pens.DimGray, thumbRect);
+            if (active) using (var pen = new Pen(Color.FromArgb(255, 140, 0), 2)) e.Graphics.DrawRectangle(pen, thumbRect);
+            var textRect = new Rectangle(thumbRect.Right + 6, e.Bounds.Y, e.Bounds.Width - ThumbSize - 14, e.Bounds.Height);
+            TextRenderer.DrawText(e.Graphics, Path.GetFileName(path), list.Font, textRect, Color.White,
+                TextFormatFlags.VerticalCenter | TextFormatFlags.EndEllipsis | TextFormatFlags.WordBreak);
+        };
+        return list;
+    }
+
+    /// <summary>Square, centre-cropped thumbnail; decoded once per file.</summary>
+    private Image? GetThumb(string path)
+    {
+        if (_thumbs.TryGetValue(path, out var cached)) return cached;
+        Image? thumb = null;
+        try
+        {
+            using var src = PanelKit.Media.IsVideo(path) ? PanelKit.Media.VideoThumbnail(path, ThumbSize * 2, ThumbSize * 2) : PanelKit.Media.LoadStill(path, ThumbSize * 2, ThumbSize * 2);
+            if (src != null)
+            {
+                using var sq = new SKBitmap(ThumbSize, ThumbSize);
+                using (var c = new SKCanvas(sq))
+                {
+                    c.Clear(SKColors.Black);
+                    FrameRenderer.DrawFitted(c, src, new SKRect(0, 0, ThumbSize, ThumbSize), "cover");
+                }
+                thumb = ToGdi(sq);
+            }
+        }
+        catch { }
+        _thumbs[path] = thumb;
+        return thumb;
+    }
+
+    /// <summary>Copies Skia pixels into a GDI bitmap (no encode/decode).</summary>
+    private static Bitmap ToGdi(SKBitmap src)
+    {
+        using var converted = src.ColorType == SKColorType.Bgra8888 && src.AlphaType == SKAlphaType.Premul ? null : src.Copy(SKColorType.Bgra8888);
+        var pix = converted ?? src;
+        var bmp = new Bitmap(pix.Width, pix.Height, System.Drawing.Imaging.PixelFormat.Format32bppPArgb);
+        var data = bmp.LockBits(new Rectangle(0, 0, pix.Width, pix.Height), System.Drawing.Imaging.ImageLockMode.WriteOnly, bmp.PixelFormat);
+        try
+        {
+            var buf = new byte[pix.Width * 4];
+            var basePtr = pix.GetPixels();
+            for (int row = 0; row < pix.Height; row++)
+            {
+                var srcRow = basePtr + row * pix.RowBytes;
+                var dstRow = data.Scan0 + row * data.Stride;
+                System.Runtime.InteropServices.Marshal.Copy(srcRow, buf, 0, buf.Length);
+                System.Runtime.InteropServices.Marshal.Copy(buf, 0, dstRow, buf.Length);
+            }
+        }
+        finally { bmp.UnlockBits(data); }
+        return bmp;
+    }
+
+    /// <summary>Background for the preview, decoded once per file/panel and reused on every redraw.</summary>
+    private SKBitmap? GetPreviewBackground(string? path, int w, int h)
+    {
+        if (path == null || !File.Exists(path)) return null;
+        var key = $"{path}|{File.GetLastWriteTimeUtc(path).Ticks}|{w}x{h}";
+        if (key == _bgKey) return _bgCache;
+        _bgCache?.Dispose();
+        _bgCache = null;
+        _bgKey = key;
+        try
+        {
+            if (PanelKit.Media.IsVideo(path)) _bgCache = PanelKit.Media.VideoThumbnail(path, w, h);
+            else if (PanelKit.Media.IsGif(path)) { using var gif = new GifPlayer(path, w, h); _bgCache = gif.GetCurrentFrame().Copy(); }
+            else _bgCache = PanelKit.Media.LoadStill(path, w, h);
+        }
+        catch { _bgCache = null; }
+        return _bgCache;
+    }
+
     private void RefreshFileList()
     {
         if (_fileList == null) return;
@@ -941,7 +1081,7 @@ public class ConfigForm : Form
         {
             try
             {
-                var exts = new[] { "*.png", "*.jpg", "*.jpeg", "*.bmp", "*.gif" };
+                var exts = new[] { "*.png", "*.jpg", "*.jpeg", "*.bmp", "*.gif", "*.webp", "*.mp4", "*.mov", "*.mkv", "*.webm", "*.avi" };
                 var files = exts.SelectMany(e => Directory.EnumerateFiles(s.ImageFolder, e)).Take(200);
                 foreach (var f in files) if (f != s.Image) _fileList.Items.Add(f);
             }
@@ -1167,31 +1307,12 @@ public class ConfigForm : Form
             _statusLabel.ForeColor = Color.FromArgb(120, 200, 120);
             _statusLabel.Text = $"tab={(_isTx ? "TX" : "FX")} section={_section} Img={settings.Image ?? "(none)"} rot={rot} zoom={(int)(_zoom * 100)}% mode={settings.Mode}";
 
-            SKBitmap? bg = null;
-            if (settings.Image != null && File.Exists(settings.Image))
-            {
-                var ext = Path.GetExtension(settings.Image).ToLowerInvariant();
-                if (ext == ".gif")
-                {
-                    try
-                    {
-                        using var gif = System.Drawing.Image.FromFile(settings.Image);
-                        using var memStream = new MemoryStream();
-                        gif.Save(memStream, System.Drawing.Imaging.ImageFormat.Png);
-                        memStream.Position = 0;
-                        using var skData = SKData.Create(memStream);
-                        using var skImg = SKImage.FromEncodedData(skData);
-                        bg = new SKBitmap(skImg.Width, skImg.Height);
-                        using var canvas = new SKCanvas(bg);
-                        canvas.DrawImage(skImg, 0, 0);
-                    }
-                    catch { bg = null; }
-                }
-                else if (ext == ".mp4" || ext == ".avi" || ext == ".mkv" || ext == ".mov" || ext == ".webm")
-                    bg = null;
-                else
-                    bg = SKBitmap.Decode(settings.Image);
-            }
+            var bg = GetPreviewBackground(settings.Image, w, h);
+            // Show what the physical panel shows: the runner adds the panel's mounting
+            // rotation (FX360 is mounted upside down), so the preview takes it back out.
+            int hwRot = _isTx ? 0 : 180;
+            int effective = settings.Rotation != 0 ? settings.Rotation : hwRot;
+            int viewRot = ((effective - hwRot) % 360 + 360) % 360;
 
             // In the Sensor section always show the sample block, even in image mode,
             // so the checkboxes and position fields have a visible effect in the preview.
@@ -1203,38 +1324,28 @@ public class ConfigForm : Form
             bool round = settings.Layout == "round";
             var overlay = Measurements.BuildOverlay(settings.Elements, Measurements.Sample(), settings.Layout, w, h);
             if (overlay.Count > 0) sensorText = null;
-            var jpeg = FrameRenderer.Render(w, h, $"PREVIEW rot={rot}", rot, bg, sensorText,
+            Bitmap newImg;
+            using (var frame = FrameRenderer.RenderBitmap(w, h, $"PREVIEW rot={rot}", viewRot, bg, sensorText,
                 settings.TitleX, settings.TitleY, settings.SensorX, settings.SensorY, settings.ClockX, settings.ClockY,
-                overlay.Count > 0 ? overlay : null, round);
+                overlay.Count > 0 ? overlay : null, round, settings.Fit))
+                newImg = ToGdi(frame);
 
-            using var ms = new MemoryStream(jpeg);
-            using var tmpImg = Image.FromStream(ms);
-            var newImg = new Bitmap(tmpImg);
-
-            // Compose the display bitmap ourselves so zoom is a real scale/offset
-            // (PictureBoxSizeMode.Zoom can only ever fit, never magnify).
-            Bitmap display;
+            // Always compose at the control size with bicubic filtering: PictureBox's own
+            // Zoom mode resamples poorly, which made text and photos look jagged.
             var (scale, offX, offY) = (PreviewScale(), PreviewOffset().offX, PreviewOffset().offY);
-            if (Math.Abs(_zoom - 1.0) < 0.001)
+            var display = new Bitmap(Math.Max(1, _preview.Width), Math.Max(1, _preview.Height));
+            using (var g = Graphics.FromImage(display))
             {
-                display = newImg;
+                g.Clear(Color.Black);
+                g.InterpolationMode = System.Drawing.Drawing2D.InterpolationMode.HighQualityBicubic;
+                g.PixelOffsetMode = System.Drawing.Drawing2D.PixelOffsetMode.HighQuality;
+                g.DrawImage(newImg, new Rectangle(offX, offY, (int)Math.Round(w * scale), (int)Math.Round(h * scale)));
             }
-            else
-            {
-                display = new Bitmap(_preview.Width, _preview.Height);
-                using (var g = Graphics.FromImage(display))
-                {
-                    g.Clear(Color.Black);
-                    g.InterpolationMode = System.Drawing.Drawing2D.InterpolationMode.HighQualityBilinear;
-                    g.DrawImage(newImg, offX, offY, (int)(w * scale), (int)(h * scale));
-                }
-                newImg.Dispose();
-            }
+            newImg.Dispose();
 
             var old = _preview.Image;
             _preview.Image = display;
             old?.Dispose();
-            bg?.Dispose();
             _preview.Refresh();
 
             if (_deviceInfo != null) _deviceInfo.Text = BuildDiagnostics();
@@ -1245,6 +1356,14 @@ public class ConfigForm : Form
             _statusLabel.ForeColor = Color.FromArgb(255, 100, 100);
             _statusLabel.Text = $"ERROR: {ex.Message}";
         }
+    }
+
+    protected override void OnFormClosed(FormClosedEventArgs e)
+    {
+        _bgCache?.Dispose();
+        foreach (var t in _thumbs.Values) t?.Dispose();
+        _preview.Image?.Dispose();
+        base.OnFormClosed(e);
     }
 
     private void Save()

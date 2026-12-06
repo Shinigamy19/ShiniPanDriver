@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.IO;
 using System.Linq;
 using LibreHardwareMonitor.Hardware;
 
@@ -71,6 +72,8 @@ public class SensorReader : IDisposable
 {
     private readonly Computer _computer;
     private bool _opened;
+    private readonly float _ramTotalGb;
+    private readonly string _systemDrive = Path.GetPathRoot(Environment.SystemDirectory) ?? "C:\\";
 
     public SensorReader()
     {
@@ -80,9 +83,12 @@ public class SensorReader : IDisposable
             IsGpuEnabled = true,
             IsMemoryEnabled = true,
             IsMotherboardEnabled = true,
-            IsStorageEnabled = true,
+            // Storage off: SMART polling is the slowest LHM probe; disk usage comes from DriveInfo instead.
+            IsStorageEnabled = false,
             IsNetworkEnabled = true,
         };
+        try { _ramTotalGb = new Microsoft.VisualBasic.Devices.ComputerInfo().TotalPhysicalMemory / (1024f * 1024f * 1024f); }
+        catch { _ramTotalGb = 0; }
     }
 
     public void Open()
@@ -97,106 +103,109 @@ public class SensorReader : IDisposable
         if (!_opened) { try { _computer.Open(); _opened = true; } catch { } }
         try
         {
+            bool hasDiscreteGpu = _computer.Hardware.Any(h => h.HardwareType == HardwareType.GpuNvidia || h.HardwareType == HardwareType.GpuAmd);
+            float ramAvail = 0;
             foreach (var hw in _computer.Hardware)
             {
+                // An iGPU would overwrite the dedicated card's values.
+                if (hw.HardwareType == HardwareType.GpuIntel && hasDiscreteGpu) continue;
+
                 hw.Update();
                 foreach (var sub in hw.SubHardware) sub.Update();
 
                 if (hw.HardwareType == HardwareType.Cpu)
                 {
                     snap.CpuName = hw.Name;
+                    int tempRank = 0;
                     foreach (var s in hw.Sensors)
                     {
+                        if (s.Value is not float v) continue;
                         if (s.SensorType == SensorType.Temperature)
                         {
-                            if (snap.CpuTemp <= 0 || s.Name.Contains("Package") || s.Name.Contains("Tctl") || s.Name.Contains("Tdie") || s.Name.Contains("Core"))
-                                snap.CpuTemp = s.Value ?? snap.CpuTemp;
+                            // Package (Intel) / Tctl-Tdie (AMD) is what vendor tools show; cores are a fallback.
+                            int rank = s.Name.Contains("Package") || s.Name.Contains("Tctl") || s.Name.Contains("Tdie") ? 3
+                                : s.Name.Contains("Core") && !s.Name.Contains("Distance") ? 2 : 1;
+                            if (rank > tempRank || (rank == tempRank && rank < 3 && v > snap.CpuTemp)) { snap.CpuTemp = v; tempRank = rank; }
                         }
-                        if (s.SensorType == SensorType.Load && (s.Name == "CPU Total" || s.Name.Contains("Total")))
-                            snap.CpuLoad = s.Value ?? snap.CpuLoad;
-                        if (s.SensorType == SensorType.Power && (s.Name.Contains("Package") || s.Name.Contains("Total")))
-                            snap.CpuPower = s.Value ?? snap.CpuPower;
-                        if (s.SensorType == SensorType.Clock && s.Name.Contains("Core") && snap.CpuClock <= 0)
-                            snap.CpuClock = s.Value ?? 0;
+                        else if (s.SensorType == SensorType.Load && s.Name == "CPU Total")
+                            snap.CpuLoad = v;
+                        else if (s.SensorType == SensorType.Power && s.Name.Contains("Package"))
+                            snap.CpuPower = v;
+                        else if (s.SensorType == SensorType.Clock && s.Name.StartsWith("Core #"))
+                            snap.CpuClock = Math.Max(snap.CpuClock, v); // fastest core, as vendor tools show
                     }
                 }
-                if (hw.HardwareType == HardwareType.GpuNvidia || hw.HardwareType == HardwareType.GpuAmd || hw.HardwareType == HardwareType.GpuIntel)
+                else if (hw.HardwareType == HardwareType.GpuNvidia || hw.HardwareType == HardwareType.GpuAmd || hw.HardwareType == HardwareType.GpuIntel)
                 {
+                    if (!string.IsNullOrEmpty(snap.GpuName)) continue; // first matching GPU wins
                     snap.GpuName = hw.Name;
                     foreach (var s in hw.Sensors)
                     {
-                        if (s.SensorType == SensorType.Temperature && snap.GpuTemp <= 0)
-                            snap.GpuTemp = s.Value ?? 0;
-                        if (s.SensorType == SensorType.Load && (s.Name == "GPU Core" || s.Name == "D3D 3D" || s.Name.Contains("Core")))
-                            snap.GpuLoad = s.Value ?? snap.GpuLoad;
-                        if (s.SensorType == SensorType.Clock && s.Name.Contains("Core") && snap.GpuClock <= 0)
-                            snap.GpuClock = s.Value ?? 0;
-                        if (s.SensorType == SensorType.SmallData && s.Name.Contains("Memory Used"))
-                            snap.GpuVramUsed = s.Value ?? 0;
-                        if (s.SensorType == SensorType.SmallData && s.Name.Contains("Memory Total"))
-                            snap.GpuVramTotal = s.Value ?? 0;
-                        if (s.SensorType == SensorType.Power && (s.Name.Contains("Total") || s.Name.Contains("Package") || s.Name.Contains("Board")))
-                            snap.GpuPower = s.Value ?? snap.GpuPower;
+                        if (s.Value is not float v) continue;
+                        if (s.SensorType == SensorType.Temperature && (s.Name == "GPU Core" || snap.GpuTemp <= 0))
+                            snap.GpuTemp = v;
+                        else if (s.SensorType == SensorType.Load && (s.Name == "GPU Core" || (snap.GpuLoad <= 0 && s.Name == "D3D 3D")))
+                            snap.GpuLoad = v;
+                        else if (s.SensorType == SensorType.Clock && s.Name == "GPU Core")
+                            snap.GpuClock = v;
+                        // LHM reports these in MB; the snapshot is in GB.
+                        else if (s.SensorType == SensorType.SmallData && s.Name == "GPU Memory Used")
+                            snap.GpuVramUsed = v / 1024f;
+                        else if (s.SensorType == SensorType.SmallData && s.Name == "GPU Memory Total")
+                            snap.GpuVramTotal = v / 1024f;
+                        else if (s.SensorType == SensorType.Power && (s.Name.Contains("Package") || s.Name.Contains("Total") || s.Name.Contains("Board")))
+                            snap.GpuPower = Math.Max(snap.GpuPower, v);
+                        else if (s.SensorType == SensorType.Fan && snap.GpuFan <= 0)
+                            snap.GpuFan = v;
                     }
                 }
-                if (hw.HardwareType == HardwareType.Memory)
+                else if (hw.HardwareType == HardwareType.Memory)
                 {
                     foreach (var s in hw.Sensors)
                     {
-                        if (s.SensorType == SensorType.Load && s.Name == "Memory")
-                            snap.RamUsedGb = (s.Value ?? 0) / 100f * (snap.RamTotalGb > 0 ? snap.RamTotalGb : 16f);
-                        if (s.SensorType == SensorType.Data && s.Name.Contains("Used"))
-                            snap.RamUsedGb = s.Value ?? snap.RamUsedGb;
+                        if (s.Value is not float v || s.SensorType != SensorType.Data) continue;
+                        // Physical memory only; "Virtual Memory Used" would otherwise match.
+                        if (s.Name == "Memory Used") snap.RamUsedGb = v;
+                        else if (s.Name == "Memory Available") ramAvail = v;
                     }
                 }
-                if (hw.HardwareType == HardwareType.Storage)
+                else if (hw.HardwareType == HardwareType.Motherboard)
                 {
-                    foreach (var s in hw.Sensors)
-                    {
-                        if (s.SensorType == SensorType.Load && s.Name.Contains("Used"))
-                            snap.DiskUsedGb = s.Value ?? 0;
-                    }
-                }
-                if (hw.HardwareType == HardwareType.Motherboard)
-                {
-                    foreach (var s in hw.Sensors)
-                    {
-                        if (s.SensorType == SensorType.Fan && s.Name.Contains("CPU"))
-                            snap.CpuFan = s.Value ?? 0;
-                    }
+                    // Prefer a fan named "CPU"; otherwise the first spinning header (Super I/O usually says "Fan #1").
+                    bool named = false;
                     foreach (var sub in hw.SubHardware)
-                    {
                         foreach (var s in sub.Sensors)
                         {
-                            if (s.SensorType == SensorType.Fan && s.Name.Contains("CPU"))
-                                snap.CpuFan = s.Value ?? snap.CpuFan;
-                            if (s.SensorType == SensorType.Fan && s.Name.Contains("GPU"))
-                                snap.GpuFan = s.Value ?? snap.GpuFan;
+                            if (s.Value is not float v || s.SensorType != SensorType.Fan) continue;
+                            if (s.Name.Contains("CPU") && !named) { snap.CpuFan = v; named = true; }
+                            else if (!named && snap.CpuFan <= 0 && v > 0) snap.CpuFan = v;
                         }
-                    }
                 }
-                if (hw.HardwareType == HardwareType.Network)
+                else if (hw.HardwareType == HardwareType.Network)
                 {
+                    // Sum every adapter: only the active one carries traffic.
                     foreach (var s in hw.Sensors)
                     {
-                        if (s.SensorType == SensorType.Throughput && s.Name.Contains("Upload"))
-                            snap.NetUpKbs = s.Value ?? 0;
-                        if (s.SensorType == SensorType.Throughput && s.Name.Contains("Download"))
-                            snap.NetDownKbs = s.Value ?? 0;
+                        if (s.Value is not float v || s.SensorType != SensorType.Throughput) continue;
+                        if (s.Name.Contains("Upload")) snap.NetUpKbs += v / 1024f;
+                        else if (s.Name.Contains("Download")) snap.NetDownKbs += v / 1024f;
                     }
                 }
             }
 
-            try
-            {
-                var ci = new Microsoft.VisualBasic.Devices.ComputerInfo();
-                snap.RamTotalGb = ci.TotalPhysicalMemory / (1024f * 1024f * 1024f);
-            }
-            catch { if (snap.RamTotalGb <= 0) snap.RamTotalGb = 16f; }
-            if (snap.RamUsedGb <= 0 && snap.RamTotalGb > 0)
-                snap.RamUsedGb = snap.RamTotalGb * 0.5f;
+            snap.RamTotalGb = snap.RamUsedGb + ramAvail > 0 ? snap.RamUsedGb + ramAvail : _ramTotalGb;
         }
         catch { }
+
+        try
+        {
+            var d = new DriveInfo(_systemDrive);
+            const float gb = 1024f * 1024f * 1024f;
+            snap.DiskTotalGb = d.TotalSize / gb;
+            snap.DiskUsedGb = (d.TotalSize - d.TotalFreeSpace) / gb;
+        }
+        catch { }
+
         snap.Time = DateTime.Now;
         return snap;
     }

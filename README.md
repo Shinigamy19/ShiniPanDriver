@@ -75,6 +75,10 @@ Supported media: static images (PNG/JPG/BMP), animated GIFs, and video (MP4/AVI/
 
 Slideshow: set `imageFolder` + `slideshowSeconds` to cycle images.
 
+`imageFit`: `cover` (fill and crop, default), `contain` (letterbox) or `stretch`. Media is decoded once and scaled to the panel at load time.
+
+Placed elements (`elements`) are customised one by one: `x`, `y`, `title`, `showTitle`, `widget` (`text`/`bar`/`gauge`), `color` (`#RRGGBB`) and `fontSize` (0 = auto). Each panel renders at its own `fps`; hardware sensors are polled once per second.
+
 CLI args override config file values.
 
 Options: `--tx-port`, `--no-tx`, `--no-fx`, `--fps`, `--brightness`, `--duration` (0 = run until Ctrl+C), `--image`.

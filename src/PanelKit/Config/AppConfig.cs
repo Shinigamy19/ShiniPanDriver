@@ -19,7 +19,7 @@ public class PanelSettings
     [JsonPropertyName("mode")] public string Mode { get; set; } = "image"; // image | clock | sensors | combined
     [JsonPropertyName("image")] public string? Image { get; set; }
     [JsonPropertyName("imageFolder")] public string? ImageFolder { get; set; }
-    [JsonPropertyName("imageFit")] public string Fit { get; set; } = "contain"; // cover | contain
+    [JsonPropertyName("imageFit")] public string Fit { get; set; } = "cover"; // cover | contain | stretch
     [JsonPropertyName("slideshowSeconds")] public int SlideshowSeconds { get; set; } = 0;
     // Sensor display options
     [JsonPropertyName("showCpu")] public bool ShowCpu { get; set; } = true;
@@ -58,6 +58,12 @@ public class PlacedElement
 
     /// <summary>Widget type: "text" (default), "bar" (progress bar) or "gauge" (circular gauge).</summary>
     [JsonPropertyName("widget")] public string Widget { get; set; } = "text";
+
+    /// <summary>Text colour as "#RRGGBB"; null = white.</summary>
+    [JsonPropertyName("color")] public string? Color { get; set; }
+
+    /// <summary>Font size in panel pixels; 0 = automatic (scaled to the panel).</summary>
+    [JsonPropertyName("fontSize")] public float FontSize { get; set; }
 }
 
 public class AppConfig

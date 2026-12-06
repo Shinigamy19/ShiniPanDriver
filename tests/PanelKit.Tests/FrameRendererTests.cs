@@ -43,4 +43,44 @@ public class FrameRendererTests
         var jpeg = FrameRenderer.Render(64, 64, "bg", 0, bg);
         Assert.True(jpeg.Length > 100);
     }
+
+    private static SKBitmap Solid(int w, int h, SKColor color)
+    {
+        var b = new SKBitmap(w, h);
+        using (var c = new SKCanvas(b)) c.Clear(color);
+        return b;
+    }
+
+    [Theory]
+    [InlineData("contain", false)] // wide image letterboxed: top row stays background
+    [InlineData("cover", true)]    // cover fills the whole frame
+    [InlineData("stretch", true)]
+    public void DrawFitted_RespectsFitMode(string fit, bool topFilled)
+    {
+        using var src = Solid(200, 50, SKColors.Red);
+        using var dst = Solid(100, 100, SKColors.Black);
+        using (var c = new SKCanvas(dst)) FrameRenderer.DrawFitted(c, src, new SKRect(0, 0, 100, 100), fit);
+        Assert.Equal(topFilled, dst.GetPixel(50, 2).Red > 200);
+        Assert.True(dst.GetPixel(50, 50).Red > 200); // centre always covered
+    }
+
+    [Fact]
+    public void Downscale_ShrinksLargeAndKeepsSmall()
+    {
+        using var big = Solid(4000, 1000, SKColors.Blue);
+        using var scaled = FrameRenderer.Downscale(big, 240, 240);
+        Assert.Equal(240, scaled.Height); // covers the panel's longest side
+        Assert.Equal(960, scaled.Width);  // aspect kept
+
+        using var small = Solid(100, 100, SKColors.Blue);
+        Assert.Same(small, FrameRenderer.Downscale(small, 240, 240));
+    }
+
+    [Fact]
+    public void ParseColor_FallsBackToWhite()
+    {
+        Assert.Equal(SKColors.White, FrameRenderer.ParseColor(null));
+        Assert.Equal(SKColors.White, FrameRenderer.ParseColor("nope"));
+        Assert.Equal(new SKColor(0xFF, 0x80, 0x00), FrameRenderer.ParseColor("#FF8000"));
+    }
 }

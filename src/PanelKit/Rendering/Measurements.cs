@@ -138,11 +138,11 @@ public static class Measurements
     /// Each item carries the widget type ("text"/"bar"/"gauge") and the normalized
     /// 0..1 fraction used by the bar and gauge renderers (0 when not applicable).
     /// </summary>
-    public static List<(string text, int x, int y, string widget, double norm)> BuildOverlay(
+    public static List<(string text, int x, int y, string widget, double norm, string? color, float size)> BuildOverlay(
         IReadOnlyList<PlacedElement>? elements, SensorSnapshot snap,
         string layout = "free", int width = 0, int height = 0)
     {
-        var result = new List<(string text, int x, int y, string widget, double norm)>();
+        var result = new List<(string text, int x, int y, string widget, double norm, string? color, float size)>();
         if (elements == null) return result;
 
         var placed = new List<(PlacedElement e, string text, string widget, double norm)>();
@@ -185,13 +185,13 @@ public static class Measurements
                 double angle = (-90 + i * (360.0 / n)) * Math.PI / 180.0;
                 int x = (int)Math.Round(cx + radius * Math.Cos(angle));
                 int y = (int)Math.Round(cy + radius * Math.Sin(angle));
-                result.Add((placed[i].text, x, y, placed[i].widget, placed[i].norm));
+                result.Add((placed[i].text, x, y, placed[i].widget, placed[i].norm, placed[i].e.Color, placed[i].e.FontSize));
             }
             return result;
         }
 
         foreach (var (e, text, widget, norm) in placed)
-            result.Add((text, e.X, e.Y, widget, norm));
+            result.Add((text, e.X, e.Y, widget, norm, e.Color, e.FontSize));
         return result;
     }
 }

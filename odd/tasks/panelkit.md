@@ -53,3 +53,4 @@ Test runner: dotnet test (xUnit) + manual hardware verification via elevated pro
 - 2026-12-04: Video/MP4 support via FFmpeg. Commit dd795da.
 - 2026-12-04: WinExe tray app (NotifyIcon) with Start/Stop/Config/Exit. Commits 412250d, bde6a71.
 - 2026-12-04: Fixed WinExe build (PlatformTarget x64, removed RuntimeIdentifier). Commit fc33708. Window now shows correctly.
+- 2026-12-06: TrayApp now delegates to PanelRunner (its duplicate loop ignored placed elements, widgets, round layout and the FX image). Per-panel fps, 1 Hz sensor polling, weather kept between frames, media decoded once and downscaled, GIF frames cached by index. Sensor fixes: CPU Package/Tctl priority, VRAM MB->GB, iGPU skipped when a dGPU exists, disk via DriveInfo (storage/SMART polling off), network summed in KB/s. Preview: cached background, imageFit (cover/contain/stretch), bicubic display, video first frame, FX mounting rotation removed, thumbnails in file lists, per-element colour and font size.

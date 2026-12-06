@@ -6,12 +6,28 @@ namespace PanelKit.Rendering;
 
 public static class FrameRenderer
 {
+    private static readonly SKSamplingOptions HighQuality = new(SKCubicResampler.Mitchell);
+
     public static byte[] Render(int width, int height, string title = "PANELKIT", int rotationDeg = 0, SKBitmap? background = null, string? sensorText = null,
         int titleX = -1, int titleY = -1, int sensorX = -1, int sensorY = -1, int clockX = -1, int clockY = -1,
-        IReadOnlyList<(string text, int x, int y, string widget, double norm)>? overlay = null, bool roundFrame = false)
+        IReadOnlyList<(string text, int x, int y, string widget, double norm, string? color, float size)>? overlay = null, bool roundFrame = false,
+        string fit = "contain")
+    {
+        using var bmp = RenderBitmap(width, height, title, rotationDeg, background, sensorText,
+            titleX, titleY, sensorX, sensorY, clockX, clockY, overlay, roundFrame, fit);
+        using var img = SKImage.FromBitmap(bmp);
+        using var data = img.Encode(SKEncodedImageFormat.Jpeg, 85);
+        return data.ToArray();
+    }
+
+    /// <summary>Same as <see cref="Render"/> but returns the raw frame (caller disposes); used by the preview to skip the JPEG round-trip.</summary>
+    public static SKBitmap RenderBitmap(int width, int height, string title = "PANELKIT", int rotationDeg = 0, SKBitmap? background = null, string? sensorText = null,
+        int titleX = -1, int titleY = -1, int sensorX = -1, int sensorY = -1, int clockX = -1, int clockY = -1,
+        IReadOnlyList<(string text, int x, int y, string widget, double norm, string? color, float size)>? overlay = null, bool roundFrame = false,
+        string fit = "contain")
     {
         var info = new SKImageInfo(width, height, SKColorType.Bgra8888, SKAlphaType.Premul);
-        using var bmp = new SKBitmap(info);
+        var bmp = new SKBitmap(info);
         float minSide = Math.Min(width, height);
         var centerPt = new SKPoint(width / 2f, height / 2f);
         using (var c = new SKCanvas(bmp))
@@ -38,9 +54,8 @@ public static class FrameRenderer
                     using var clip = new SKPath();
                     clip.AddCircle(centerPt.X, centerPt.Y, imageR);
                     c.ClipPath(clip, SKClipOperation.Intersect, true);
-                    var src = new SKRect(0, 0, background.Width, background.Height);
                     var dst = new SKRect(centerPt.X - imageR, centerPt.Y - imageR, centerPt.X + imageR, centerPt.Y + imageR);
-                    c.DrawBitmap(background, src, dst);
+                    DrawFitted(c, background, dst, "cover");
                     c.Restore();
                 }
 
@@ -55,9 +70,7 @@ public static class FrameRenderer
             }
             else if (background != null)
             {
-                var src = new SKRect(0, 0, background.Width, background.Height);
-                var dst = new SKRect(0, 0, width, height);
-                c.DrawBitmap(background, src, dst);
+                DrawFitted(c, background, new SKRect(0, 0, width, height), fit);
             }
             else
             {
@@ -96,9 +109,9 @@ public static class FrameRenderer
                 {
                     p2.Color = new SKColor(100, 255, 100);
                     int y = sy + Math.Max(20, width / 30);
-                    foreach (var line in sensorText.Split('\n'))
+                    using var f = new SKFont(SKTypeface.Default, Math.Max(14, width / 40));
+                    foreach (var line in sensorText!.Split('\n'))
                     {
-                        using var f = new SKFont(SKTypeface.Default, Math.Max(14, width / 40));
                         c.DrawText(line, sx, y, SKTextAlign.Left, f, p2);
                         y += Math.Max(20, width / 30);
                     }
@@ -107,24 +120,26 @@ public static class FrameRenderer
 
             if (overlay != null && overlay.Count > 0)
             {
-                float fontSize = roundFrame ? Math.Max(13f, minSide / 18f) : Math.Max(16, width / 30);
-                using var f = new SKFont(SKTypeface.Default, fontSize);
+                float autoSize = roundFrame ? Math.Max(13f, minSide / 18f) : Math.Max(16, width / 30);
                 var align = roundFrame ? SKTextAlign.Center : SKTextAlign.Left;
-                foreach (var (text, ox, oy, widget, norm) in overlay)
+                foreach (var (text, ox, oy, widget, norm, color, size) in overlay)
                 {
                     if (string.IsNullOrEmpty(text)) continue;
+                    float fontSize = size > 0 ? size : autoSize;
+                    var fg = ParseColor(color);
 
                     if (widget == "bar")
                     {
-                        DrawProgressBar(c, p2, text, ox, oy, norm, fontSize, align);
+                        DrawProgressBar(c, p2, text, ox, oy, norm, fontSize, align, fg);
                         continue;
                     }
                     if (widget == "gauge")
                     {
-                        DrawGauge(c, p2, text, ox, oy, norm, fontSize);
+                        DrawGauge(c, p2, text, ox, oy, norm, fontSize, fg);
                         continue;
                     }
 
+                    using var f = Font(fontSize);
                     float drawX = ox;
                     if (roundFrame)
                     {
@@ -132,22 +147,66 @@ public static class FrameRenderer
                         float half = f.MeasureText(text) / 2f;
                         drawX = Math.Max(6 + half, Math.Min(width - 6 - half, ox));
                     }
-
-                    p2.Color = new SKColor(40, 40, 40);
-                    c.DrawText(text, drawX + 2, oy + 2, align, f, p2);
-                    p2.Color = SKColors.White;
-                    c.DrawText(text, drawX, oy, align, f, p2);
+                    DrawShadowed(c, p2, text, drawX, oy, align, f, fg);
                 }
             }
         }
-        using var img = SKImage.FromBitmap(bmp);
-        using var data = img.Encode(SKEncodedImageFormat.Jpeg, 80);
-        return data.ToArray();
+        return bmp;
+    }
+
+    /// <summary>
+    /// Draws <paramref name="src"/> into <paramref name="dst"/> keeping its aspect ratio:
+    /// "cover" fills and crops, "stretch" distorts, anything else ("contain") letterboxes.
+    /// </summary>
+    public static void DrawFitted(SKCanvas c, SKBitmap src, SKRect dst, string? fit)
+    {
+        var srcRect = new SKRect(0, 0, src.Width, src.Height);
+        var target = dst;
+        if (fit != "stretch" && src.Width > 0 && src.Height > 0)
+        {
+            float sx = dst.Width / src.Width, sy = dst.Height / src.Height;
+            float s = fit == "cover" ? Math.Max(sx, sy) : Math.Min(sx, sy);
+            float w = src.Width * s, h = src.Height * s;
+            target = SKRect.Create(dst.MidX - w / 2f, dst.MidY - h / 2f, w, h);
+        }
+        c.Save();
+        c.ClipRect(dst);
+        using var img = SKImage.FromBitmap(src);
+        c.DrawImage(img, srcRect, target, HighQuality);
+        c.Restore();
+    }
+
+    /// <summary>
+    /// Returns a copy no larger than needed to cover <paramref name="w"/>×<paramref name="h"/>,
+    /// so huge photos are scaled once at load instead of every frame. Returns the input when already small.
+    /// </summary>
+    public static SKBitmap Downscale(SKBitmap src, int w, int h)
+    {
+        int side = Math.Max(w, h); // covers any rotation of the panel
+        double s = Math.Max((double)side / src.Width, (double)side / src.Height);
+        if (s >= 1) return src;
+        var info = new SKImageInfo(Math.Max(1, (int)Math.Ceiling(src.Width * s)), Math.Max(1, (int)Math.Ceiling(src.Height * s)),
+            SKColorType.Bgra8888, SKAlphaType.Premul);
+        var dst = new SKBitmap(info);
+        src.ScalePixels(dst, HighQuality);
+        return dst;
+    }
+
+    /// <summary>Parses "#RRGGBB"/"#AARRGGBB"; null/invalid gives white.</summary>
+    public static SKColor ParseColor(string? hex) =>
+        !string.IsNullOrWhiteSpace(hex) && SKColor.TryParse(hex, out var col) ? col : SKColors.White;
+
+    private static void DrawShadowed(SKCanvas c, SKPaint p, string text, float x, float y, SKTextAlign align, SKFont f, SKColor fg)
+    {
+        p.Color = new SKColor(0, 0, 0, 160);
+        c.DrawText(text, x + 2, y + 2, align, f, p);
+        p.Color = fg;
+        c.DrawText(text, x, y, align, f, p);
     }
 
     /// <summary>Vendor-style progress bar: label above a rounded track filled to <paramref name="norm"/>.</summary>
     private static void DrawProgressBar(SKCanvas c, SKPaint p, string text, float x, float y,
-        double norm, float fontSize, SKTextAlign align)
+        double norm, float fontSize, SKTextAlign align, SKColor fg)
     {
         float trackW = Math.Max(80, fontSize * 7);
         float trackH = Math.Max(8, fontSize * 0.5f);
@@ -161,22 +220,17 @@ public static class FrameRenderer
         if (fillW > 1)
         {
             var fill = new SKRect(track.Left, track.Top, track.Left + fillW, track.Bottom);
-            using (var fg = new SKPaint { IsAntialias = true, Color = BarColor(norm) })
-                c.DrawRoundRect(fill, trackH / 2f, trackH / 2f, fg);
+            using (var fp = new SKPaint { IsAntialias = true, Color = BarColor(norm) })
+                c.DrawRoundRect(fill, trackH / 2f, trackH / 2f, fp);
         }
 
-        using (var tf = Font(fontSize))
-        {
-            p.Color = new SKColor(40, 40, 40);
-            c.DrawText(text, x + 2, y + 2, align, tf, p);
-            p.Color = SKColors.White;
-            c.DrawText(text, x, y, align, tf, p);
-        }
+        using var tf = Font(fontSize);
+        DrawShadowed(c, p, text, x, y, align, tf, fg);
     }
 
     /// <summary>Vendor-style circular gauge: arc filled to <paramref name="norm"/> with the value inside.</summary>
     private static void DrawGauge(SKCanvas c, SKPaint p, string text, float x, float y,
-        double norm, float fontSize)
+        double norm, float fontSize, SKColor fg)
     {
         float r = Math.Max(26, fontSize * 2.2f);
         var center = new SKPoint(x, y);
@@ -201,19 +255,14 @@ public static class FrameRenderer
         {
             var rect = new SKRect(center.X - r, center.Y - r, center.X + r, center.Y + r);
             // Start at 12 o'clock, sweep clockwise by the normalized fraction.
-            c.DrawArc(rect, -90, (float)(360 * norm), true, arc);
+            c.DrawArc(rect, -90, (float)(360 * norm), false, arc);
         }
 
-        using (var f = Font(Math.Max(12, fontSize * 0.8f)))
-        {
-            p.Color = new SKColor(40, 40, 40);
-            c.DrawText(text, center.X + 2, center.Y + 2, SKTextAlign.Center, f, p);
-            p.Color = SKColors.White;
-            c.DrawText(text, center.X, center.Y, SKTextAlign.Center, f, p);
-        }
+        using var f = Font(Math.Max(12, fontSize * 0.8f));
+        DrawShadowed(c, p, text, center.X, center.Y, SKTextAlign.Center, f, fg);
     }
 
-    private static SKFont Font(float size) => new(SKTypeface.Default, size);
+    private static SKFont Font(float size) => new(SKTypeface.Default, size) { Subpixel = true, Edging = SKFontEdging.Antialias };
 
     /// <summary>Green -> amber -> red as the value fills up.</summary>
     private static SKColor BarColor(double norm)
