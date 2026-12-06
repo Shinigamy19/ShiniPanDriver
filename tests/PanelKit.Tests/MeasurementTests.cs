@@ -16,7 +16,7 @@ public class MeasurementTests
         {
             "cpuTemp", "gpuTemp", "cpuFreq", "gpuClock", "cpuUsage", "gpuUsage",
             "cpuPower", "gpuPower", "cpuModel", "gpuModel", "gpuMemory",
-            "ramUsage", "diskUsage", "netSpeed", "cpuFan", "gpuFan", "time", "date",
+            "ramUsage", "diskUsage", "netSpeed", "cpuFan", "gpuFan", "time", "date", "weather",
         };
         foreach (var id in expected)
             Assert.NotNull(Measurements.Find(id));

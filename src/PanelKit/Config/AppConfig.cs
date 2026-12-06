@@ -39,6 +39,9 @@ public class PanelSettings
     [JsonPropertyName("clockY")] public int ClockY { get; set; } = -1;
     // Placed measurement elements (vendor-style gallery drag & drop)
     [JsonPropertyName("elements")] public List<PlacedElement> Elements { get; set; } = new();
+    // Weather
+    [JsonPropertyName("weatherCity")] public string WeatherCity { get; set; } = "Buenos Aires";
+    [JsonPropertyName("weatherApiKey")] public string? WeatherApiKey { get; set; }
 }
 
 public class PlacedElement

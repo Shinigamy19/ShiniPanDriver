@@ -1,5 +1,7 @@
 using System;
 using System.Collections.Generic;
+using System.Net.Http;
+using System.Text.Json;
 using PanelKit.Config;
 using PanelKit.Sensors;
 
@@ -55,9 +57,48 @@ public static class Measurements
         new("gpuFan", "GPU Fan", "FAN", s => $"{s.GpuFan:F0} RPM", s => Clamp01(s.GpuFan / 3000.0)),
         new("time", "Time", "TIME", s => s.Time.ToString("HH:mm:ss")),
         new("date", "Date", "DATE", s => s.Time.ToString("yyyy-MM-dd")),
+        new("weather", "Weather Query", "WTHR", s => s.Weather != null ? $"{s.Weather.Temp - 273:F0}° {s.Weather.Description}" : "—",
+            s => s.Weather != null ? Clamp01((s.Weather.Temp - 200) / 100.0) : null),
     };
 
     private static double Clamp01(double v) => v < 0 ? 0 : v > 1 ? 1 : v;
+
+    // --- Weather ---
+    public static async Task FetchWeatherAsync(SensorSnapshot snap, string city = "Buenos Aires", string? apiKey = null)
+    {
+        if (string.IsNullOrWhiteSpace(apiKey))
+        {
+            // Demo fallback — no key needed.
+            snap.Weather = new WeatherData { Temp = 298, Humidity = 65, Description = "Parcialmente nublado (demo)" };
+            return;
+        }
+        try
+        {
+            using var http = new HttpClient();
+            var url = $"https://api.openweathermap.org/data/2.5/weather?q={Uri.EscapeDataString(city)}&appid={apiKey}&units=metric&lang=es";
+            var json = await http.GetStringAsync(url);
+            using var doc = JsonDocument.Parse(json);
+            var main = doc.RootElement.GetProperty("main");
+            var weather = doc.RootElement.GetProperty("weather")[0];
+            snap.Weather = new WeatherData
+            {
+                Temp = (int)(main.GetProperty("temp").GetDouble() + 273.15), // Kelvin for normalized scale
+                Humidity = main.GetProperty("humidity").GetInt32(),
+                Description = weather.GetProperty("description").GetString() ?? ""
+            };
+        }
+        catch
+        {
+            snap.Weather = new WeatherData { Temp = 298, Humidity = 65, Description = "Error API" };
+        }
+    }
+
+    public sealed class WeatherData
+    {
+        public int Temp { get; set; } // Kelvin
+        public int Humidity { get; set; }
+        public string Description { get; set; } = "";
+    }
 
     public static Measurement? Find(string id)
     {

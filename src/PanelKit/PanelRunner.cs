@@ -112,14 +112,39 @@ public static class PanelRunner
         if (cfg.Tx.ImageFolder != null && Directory.Exists(cfg.Tx.ImageFolder))
             slideshowFiles = Directory.GetFiles(cfg.Tx.ImageFolder, "*.png").Concat(Directory.GetFiles(cfg.Tx.ImageFolder, "*.jpg")).ToArray();
 
+        // Weather: fetch once at startup, then every 10 min
+        DateTime lastWeatherFetch = DateTime.MinValue;
+        async void FetchWeather(SensorSnapshot? snap)
+        {
+            if (snap == null) return;
+            var city = cfg.Tx.WeatherCity ?? "Buenos Aires";
+            var key = cfg.Tx.WeatherApiKey;
+            await Measurements.FetchWeatherAsync(snap, city, key);
+        }
+
         int frameNo = 0;
         int slideshowIdx = 0;
+
+        // Initial weather fetch (fire-and-forget)
+        SensorSnapshot? initialSnap = sensors?.Read();
+        if (initialSnap != null)
+        {
+            _ = Task.Run(() => FetchWeather(initialSnap));
+            lastWeatherFetch = DateTime.Now;
+        }
 
         while (!ct.IsCancellationRequested)
         {
             var sw = System.Diagnostics.Stopwatch.StartNew();
             string title = $"PANELKIT  frame {frameNo++}";
             SensorSnapshot? snap = sensors?.Read();
+
+            // Weather refresh every 10 minutes
+            if (snap != null && DateTime.Now - lastWeatherFetch > TimeSpan.FromMinutes(10))
+            {
+                _ = Task.Run(() => FetchWeather(snap));
+                lastWeatherFetch = DateTime.Now;
+            }
 
             foreach (var state in states)
             {

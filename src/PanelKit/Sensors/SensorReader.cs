@@ -29,6 +29,8 @@ public class SensorSnapshot
     public float NetDownKbs { get; set; }
     public DateTime Time { get; set; } = DateTime.Now;
 
+    public PanelKit.Rendering.Measurements.WeatherData? Weather { get; set; }
+
     public string ToDisplayString(bool showCpu = true, bool showGpu = true, bool showRam = true, bool showClocks = false, bool showFans = false, bool showNames = true, bool showDisk = true, bool showNetwork = true)
     {
         var lines = new List<string>();
