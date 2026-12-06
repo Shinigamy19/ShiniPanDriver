@@ -52,6 +52,9 @@ public class PlacedElement
 
     /// <summary>When false only the value is rendered, without the label.</summary>
     [JsonPropertyName("showTitle")] public bool ShowTitle { get; set; } = true;
+
+    /// <summary>Widget type: "text" (default), "bar" (progress bar) or "gauge" (circular gauge).</summary>
+    [JsonPropertyName("widget")] public string Widget { get; set; } = "text";
 }
 
 public class AppConfig

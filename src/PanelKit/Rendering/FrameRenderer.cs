@@ -8,7 +8,7 @@ public static class FrameRenderer
 {
     public static byte[] Render(int width, int height, string title = "PANELKIT", int rotationDeg = 0, SKBitmap? background = null, string? sensorText = null,
         int titleX = -1, int titleY = -1, int sensorX = -1, int sensorY = -1, int clockX = -1, int clockY = -1,
-        IReadOnlyList<(string text, int x, int y)>? overlay = null, bool roundFrame = false)
+        IReadOnlyList<(string text, int x, int y, string widget, double norm)>? overlay = null, bool roundFrame = false)
     {
         var info = new SKImageInfo(width, height, SKColorType.Bgra8888, SKAlphaType.Premul);
         using var bmp = new SKBitmap(info);
@@ -110,9 +110,20 @@ public static class FrameRenderer
                 float fontSize = roundFrame ? Math.Max(13f, minSide / 18f) : Math.Max(16, width / 30);
                 using var f = new SKFont(SKTypeface.Default, fontSize);
                 var align = roundFrame ? SKTextAlign.Center : SKTextAlign.Left;
-                foreach (var (text, ox, oy) in overlay)
+                foreach (var (text, ox, oy, widget, norm) in overlay)
                 {
                     if (string.IsNullOrEmpty(text)) continue;
+
+                    if (widget == "bar")
+                    {
+                        DrawProgressBar(c, p2, text, ox, oy, norm, fontSize, align);
+                        continue;
+                    }
+                    if (widget == "gauge")
+                    {
+                        DrawGauge(c, p2, text, ox, oy, norm, fontSize);
+                        continue;
+                    }
 
                     float drawX = ox;
                     if (roundFrame)
@@ -132,5 +143,83 @@ public static class FrameRenderer
         using var img = SKImage.FromBitmap(bmp);
         using var data = img.Encode(SKEncodedImageFormat.Jpeg, 80);
         return data.ToArray();
+    }
+
+    /// <summary>Vendor-style progress bar: label above a rounded track filled to <paramref name="norm"/>.</summary>
+    private static void DrawProgressBar(SKCanvas c, SKPaint p, string text, float x, float y,
+        double norm, float fontSize, SKTextAlign align)
+    {
+        float trackW = Math.Max(80, fontSize * 7);
+        float trackH = Math.Max(8, fontSize * 0.5f);
+        float left = align == SKTextAlign.Center ? x - trackW / 2f : x;
+        var track = new SKRect(left, y + fontSize * 0.35f, left + trackW, y + fontSize * 0.35f + trackH);
+
+        using (var bg = new SKPaint { IsAntialias = true, Color = new SKColor(60, 60, 70) })
+            c.DrawRoundRect(track, trackH / 2f, trackH / 2f, bg);
+
+        float fillW = trackW * (float)norm;
+        if (fillW > 1)
+        {
+            var fill = new SKRect(track.Left, track.Top, track.Left + fillW, track.Bottom);
+            using (var fg = new SKPaint { IsAntialias = true, Color = BarColor(norm) })
+                c.DrawRoundRect(fill, trackH / 2f, trackH / 2f, fg);
+        }
+
+        using (var tf = Font(fontSize))
+        {
+            p.Color = new SKColor(40, 40, 40);
+            c.DrawText(text, x + 2, y + 2, align, tf, p);
+            p.Color = SKColors.White;
+            c.DrawText(text, x, y, align, tf, p);
+        }
+    }
+
+    /// <summary>Vendor-style circular gauge: arc filled to <paramref name="norm"/> with the value inside.</summary>
+    private static void DrawGauge(SKCanvas c, SKPaint p, string text, float x, float y,
+        double norm, float fontSize)
+    {
+        float r = Math.Max(26, fontSize * 2.2f);
+        var center = new SKPoint(x, y);
+
+        using (var track = new SKPaint
+        {
+            IsAntialias = true,
+            Style = SKPaintStyle.Stroke,
+            StrokeWidth = Math.Max(5, fontSize * 0.35f),
+            Color = new SKColor(60, 60, 70),
+        })
+            c.DrawCircle(center, r, track);
+
+        using (var arc = new SKPaint
+        {
+            IsAntialias = true,
+            Style = SKPaintStyle.Stroke,
+            StrokeWidth = Math.Max(5, fontSize * 0.35f),
+            StrokeCap = SKStrokeCap.Round,
+            Color = BarColor(norm),
+        })
+        {
+            var rect = new SKRect(center.X - r, center.Y - r, center.X + r, center.Y + r);
+            // Start at 12 o'clock, sweep clockwise by the normalized fraction.
+            c.DrawArc(rect, -90, (float)(360 * norm), true, arc);
+        }
+
+        using (var f = Font(Math.Max(12, fontSize * 0.8f)))
+        {
+            p.Color = new SKColor(40, 40, 40);
+            c.DrawText(text, center.X + 2, center.Y + 2, SKTextAlign.Center, f, p);
+            p.Color = SKColors.White;
+            c.DrawText(text, center.X, center.Y, SKTextAlign.Center, f, p);
+        }
+    }
+
+    private static SKFont Font(float size) => new(SKTypeface.Default, size);
+
+    /// <summary>Green -> amber -> red as the value fills up.</summary>
+    private static SKColor BarColor(double norm)
+    {
+        if (norm < 0.5) return new SKColor(80, 200, 120);
+        if (norm < 0.8) return new SKColor(240, 180, 60);
+        return new SKColor(230, 90, 80);
     }
 }

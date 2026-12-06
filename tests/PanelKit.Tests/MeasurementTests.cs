@@ -129,10 +129,108 @@ public class MeasurementTests
             Assert.Equal("cpuTemp", loaded.Tx.Elements[0].Id);
             Assert.Equal(5, loaded.Tx.Elements[0].X);
             Assert.Equal(15, loaded.Tx.Elements[0].Y);
+            Assert.Equal("text", loaded.Tx.Elements[0].Widget);
         }
         finally
         {
             if (File.Exists(path)) File.Delete(path);
         }
+    }
+
+    [Fact]
+    public void PlacedElement_Widget_Serializes()
+    {
+        var cfg = new AppConfig();
+        cfg.Tx.Elements.Add(new PlacedElement { Id = "cpuUsage", X = 0, Y = 0, Widget = "gauge" });
+        cfg.Fx.Elements.Add(new PlacedElement { Id = "ramUsage", X = 0, Y = 0, Widget = "bar" });
+        var path = Path.Combine(Path.GetTempPath(), $"panelkit_test_{System.Guid.NewGuid():N}.json");
+        try
+        {
+            cfg.Save(path);
+            var loaded = AppConfig.Load(path);
+            Assert.Equal("gauge", loaded.Tx.Elements[0].Widget);
+            Assert.Equal("bar", loaded.Fx.Elements[0].Widget);
+        }
+        finally
+        {
+            if (File.Exists(path)) File.Delete(path);
+        }
+    }
+
+    [Fact]
+    public void BuildOverlay_BarWidget_CarriesNormalizedFraction()
+    {
+        var elements = new List<PlacedElement>
+        {
+            new() { Id = "cpuUsage", X = 10, Y = 20, Widget = "bar" },
+        };
+        var snap = Measurements.Sample(); // CpuLoad = 32
+        var overlay = Measurements.BuildOverlay(elements, snap);
+        Assert.Single(overlay);
+        Assert.Equal("bar", overlay[0].widget);
+        Assert.Equal(0.32, overlay[0].norm, 3);
+    }
+
+    [Fact]
+    public void BuildOverlay_GaugeWidget_CarriesNormalizedFraction()
+    {
+        var elements = new List<PlacedElement>
+        {
+            new() { Id = "ramUsage", X = 10, Y = 20, Widget = "gauge" },
+        };
+        var snap = Measurements.Sample(); // 13.4 / 32 GB
+        var overlay = Measurements.BuildOverlay(elements, snap);
+        Assert.Equal("gauge", overlay[0].widget);
+        Assert.Equal(13.4 / 32.0, overlay[0].norm, 3);
+    }
+
+    [Fact]
+    public void BuildOverlay_WidgetWithoutNorm_FallsBackToText()
+    {
+        var elements = new List<PlacedElement>
+        {
+            new() { Id = "cpuModel", X = 1, Y = 2, Widget = "bar" },
+            new() { Id = "time", X = 3, Y = 4, Widget = "gauge" },
+        };
+        var overlay = Measurements.BuildOverlay(elements, Measurements.Sample());
+        Assert.Equal(2, overlay.Count);
+        Assert.All(overlay, item => Assert.Equal("text", item.widget));
+    }
+
+    [Fact]
+    public void Norm_ValuesAreClampedBetweenZeroAndOne()
+    {
+        var hot = new SensorSnapshot { CpuTemp = 150, CpuLoad = 200, RamUsedGb = 999, RamTotalGb = 32 };
+        foreach (var m in Measurements.All)
+        {
+            var n = m.Norm?.Invoke(hot);
+            if (n == null) continue;
+            Assert.InRange(n.Value, 0.0, 1.0);
+        }
+
+        var cold = new SensorSnapshot { CpuTemp = -10, CpuLoad = -5 };
+        foreach (var m in Measurements.All)
+        {
+            var n = m.Norm?.Invoke(cold);
+            if (n == null) continue;
+            Assert.InRange(n.Value, 0.0, 1.0);
+        }
+    }
+
+    [Fact]
+    public void Render_WithBarAndGaugeWidgets_ProducesFrame()
+    {
+        var elements = new List<PlacedElement>
+        {
+            new() { Id = "cpuUsage", X = 40, Y = 60, Widget = "bar" },
+            new() { Id = "gpuUsage", X = 120, Y = 160, Widget = "gauge" },
+            new() { Id = "cpuTemp", X = 40, Y = 200, Widget = "text" },
+        };
+        var overlay = Measurements.BuildOverlay(elements, Measurements.Sample());
+        var jpeg = FrameRenderer.Render(240, 240, "t", 0, null, null, -1, -1, -1, -1, -1, -1, overlay);
+        Assert.NotEmpty(jpeg);
+        // JPEG magic bytes
+        Assert.Equal(0xFF, jpeg[0]);
+        Assert.Equal(0xD8, jpeg[1]);
     }
 }

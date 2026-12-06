@@ -54,6 +54,21 @@ public class ConfigForm : Form
     private NumericUpDown? _placedX, _placedY;
     private TextBox? _placedTitle;
     private RadioButton? _titleShowYes, _titleShowNo;
+    private ComboBox? _placedWidget;
+
+    private static string WidgetToCombo(string widget) => widget switch
+    {
+        "bar" => "Barra de progreso",
+        "gauge" => "Gauge circular",
+        _ => "Texto",
+    };
+
+    private static string ComboToWidget(int index) => index switch
+    {
+        1 => "bar",
+        2 => "gauge",
+        _ => "text",
+    };
 
     // Drag state
     private string? _dragElement;
@@ -230,7 +245,7 @@ public class ConfigForm : Form
         _titleX = _titleY = _sensorX = _sensorY = _clockX = _clockY = null;
         _deviceInfo = null;
         _placedList = null; _placedX = null; _placedY = null;
-        _placedTitle = null; _titleShowYes = null; _titleShowNo = null;
+        _placedTitle = null; _titleShowYes = null; _titleShowNo = null; _placedWidget = null;
 
         switch (_section)
         {
@@ -527,8 +542,7 @@ public class ConfigForm : Form
             Size = new Size(90, 22),
             ForeColor = Color.White,
             Checked = true,
-        };
-        _titleShowNo = new RadioButton
+        };        _titleShowNo = new RadioButton
         {
             Text = "Ocultar",
             Location = new Point(240, y - 3),
@@ -539,6 +553,21 @@ public class ConfigForm : Form
         _titleShowNo.CheckedChanged += (_, _) => UpdateSelectedPlaced();
         _rightPanel.Controls.AddRange(new Control[] { _titleShowYes, _titleShowNo });
         y += 30;
+
+        // --- Widget type: text (default), progress bar or circular gauge ---
+        AddRightLabel("Widget:", 12, y);
+        _placedWidget = new ComboBox
+        {
+            Location = new Point(130, y - 3),
+            Size = new Size(280, 24),
+            DropDownStyle = ComboBoxStyle.DropDownList,
+            BackColor = Color.FromArgb(24, 24, 34),
+            ForeColor = Color.White,
+        };
+        _placedWidget.Items.AddRange(new object[] { "Texto", "Barra de progreso", "Gauge circular" });
+        _placedWidget.SelectedIndexChanged += (_, _) => UpdateSelectedPlaced();
+        _rightPanel.Controls.Add(_placedWidget);
+        y += 34;
 
         // --- Layout: free positions vs ID-COOLING round window ---
         AddRightLabel("Ventana:", 12, y);
@@ -690,14 +719,22 @@ public class ConfigForm : Form
         if (_placedList == null) return;
         _placedList.Items.Clear();
         foreach (var e in Cur.Elements)
-        {
-            var m = Measurements.Find(e.Id);
-            _placedList.Items.Add($"{m?.Label ?? e.Id}  ({e.X},{e.Y})");
-        }
+            _placedList.Items.Add(PlacedListLabel(e));
         if (selectIndex >= 0 && selectIndex < _placedList.Items.Count)
             _placedList.SelectedIndex = selectIndex;
         else if (_placedList.Items.Count > 0 && _placedList.SelectedIndex < 0)
             _placedList.SelectedIndex = 0;
+    }
+
+    /// <summary>Vendor-style list entry: label, coords and any non-default flags.</summary>
+    private static string PlacedListLabel(PlacedElement e)
+    {
+        var m = Measurements.Find(e.Id);
+        string label = m?.Label ?? e.Id;
+        if (!e.ShowTitle) label += "  [sin título]";
+        if (e.Widget == "bar") label += "  [barra]";
+        else if (e.Widget == "gauge") label += "  [gauge]";
+        return $"{label}  ({e.X},{e.Y})";
     }
 
     private bool _loadingPlaced;
@@ -718,6 +755,7 @@ public class ConfigForm : Form
             if (_placedTitle != null) _placedTitle.Text = e.Title ?? "";
             if (_titleShowYes != null) _titleShowYes.Checked = e.ShowTitle;
             if (_titleShowNo != null) _titleShowNo.Checked = !e.ShowTitle;
+            if (_placedWidget != null) _placedWidget.SelectedIndex = e.Widget switch { "bar" => 1, "gauge" => 2, _ => 0 };
         }
         finally { _loadingPlaced = false; }
     }
@@ -733,11 +771,11 @@ public class ConfigForm : Form
         el.Y = (int)_placedY.Value;
         if (_placedTitle != null) el.Title = _placedTitle.Text;
         if (_titleShowYes != null) el.ShowTitle = _titleShowYes.Checked;
+        if (_placedWidget != null && _placedWidget.SelectedIndex >= 0)
+            el.Widget = ComboToWidget(_placedWidget.SelectedIndex);
 
         var m = Measurements.Find(el.Id);
-        string label = m?.Label ?? el.Id;
-        if (!el.ShowTitle) label += "  [sin título]";
-        _placedList.Items[i] = $"{label}  ({el.X},{el.Y})";
+        _placedList.Items[i] = PlacedListLabel(el);
         UpdatePreview();
     }
 
