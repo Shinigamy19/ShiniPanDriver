@@ -68,13 +68,17 @@ public class ConfigForm : Form
     private string? _bgKey;
     private SKBitmap? _bgCache;
     private readonly Dictionary<string, Image?> _thumbs = new(StringComparer.OrdinalIgnoreCase);
-    private const int ThumbSize = 48;
+
+    // Thumbnail size (file list and gallery tiles), driven from the status bar.
+    private int _thumbSize = 48;
+    private const int ThumbMin = 32;
+    private const int ThumbMax = 96;
+    private Label? _thumbLabel;
 
     // Gallery pagination
     private FlowLayoutPanel? _gallery;
     private FlowLayoutPanel? _galleryPager;
     private int _galleryPage = 0;
-    private const int GalleryTilesPerPage = 8;
 
     private static string WidgetToCombo(string widget) => widget switch
     {
@@ -157,7 +161,14 @@ public class ConfigForm : Form
 
         // Bottom status bar with always-visible preview controls
         var statusBar = new Panel { Location = new Point(0, 700), Size = new Size(1160, 60), BackColor = Color.FromArgb(16, 16, 22) };
-        _statusLabel = new Label { Text = "", Location = new Point(10, 8), Size = new Size(668, 44), Font = new Font("Consolas", 9), ForeColor = Color.FromArgb(120, 200, 120) };
+        _statusLabel = new Label { Text = "", Location = new Point(10, 8), Size = new Size(470, 44), Font = new Font("Consolas", 9), ForeColor = Color.FromArgb(120, 200, 120) };
+
+        var thumbCaption = new Label { Text = "Miniaturas:", Location = new Point(486, 20), AutoSize = true, ForeColor = Color.FromArgb(200, 200, 210) };
+        var btnThumbOut = MakeButton("−", 560, 16, 26, 26);
+        btnThumbOut.Click += (_, _) => SetThumbSize(_thumbSize - 8);
+        var btnThumbIn = MakeButton("+", 590, 16, 26, 26);
+        btnThumbIn.Click += (_, _) => SetThumbSize(_thumbSize + 8);
+        _thumbLabel = new Label { Text = _thumbSize + " px", Location = new Point(620, 20), Size = new Size(46, 20), ForeColor = Color.White };
 
         var btnFit = MakeButton("Ajustar", 690, 16, 80, 26);
         btnFit.Click += (_, _) => FitPreview();
@@ -168,7 +179,7 @@ public class ConfigForm : Form
         var btnZoomIn = MakeButton("+", 864, 16, 32, 26);
         btnZoomIn.Click += (_, _) => SetZoom(PreviewScale() * 1.25);
         _zoomValue = new Label { Text = "", Location = new Point(902, 20), Size = new Size(180, 20), ForeColor = Color.White };
-        statusBar.Controls.AddRange(new Control[] { _statusLabel, btnFit, btnActual, btnZoomOut, btnZoomIn, _zoomValue });
+        statusBar.Controls.AddRange(new Control[] { _statusLabel, thumbCaption, btnThumbOut, btnThumbIn, _thumbLabel, btnFit, btnActual, btnZoomOut, btnZoomIn, _zoomValue });
 
         Controls.AddRange(new Control[] { _leftPanel, _preview, _rightPanel, statusBar });
 
@@ -665,13 +676,65 @@ public class ConfigForm : Form
         BuildGalleryPager();
     }
 
+    /// <summary>Tile size for the current thumbnail size (48 px is the design baseline).</summary>
+    private (int w, int h) GalleryTileSize()
+    {
+        double sf = _thumbSize / 48.0;
+        return ((int)(108 * sf), (int)(84 * sf));
+    }
+
+    /// <summary>Tiles that fit in the gallery at the current tile size.</summary>
+    private int GalleryTilesPerPage()
+    {
+        if (_gallery == null) return 8;
+        var (tw, th) = GalleryTileSize();
+        // Use the designed size, not ClientSize: scrollbars appear/disappear while
+        // re-paginating and would make the column count flip-flop.
+        int availW = _gallery.Width - _gallery.Padding.Horizontal;
+        int availH = _gallery.Height - _gallery.Padding.Vertical;
+        int cols = Math.Max(1, availW / (tw + 8));
+        int rows = Math.Max(1, availH / (th + 8));
+        return Math.Max(1, cols * rows);
+    }
+
+    /// <summary>Re-creates the tiles after a thumbnail-size change and re-paginates.</summary>
+    private void RebuildGallery()
+    {
+        if (_gallery == null) return;
+        _gallery.SuspendLayout();
+        _gallery.Controls.Clear();
+        foreach (var m in Measurements.All)
+            _gallery.Controls.Add(MakeMeasurementTile(m));
+        _gallery.ResumeLayout();
+        _galleryPage = 0;
+        ApplyGalleryPage();
+    }
+
+    /// <summary>Scales the file-list and gallery thumbnails (32..96 px).</summary>
+    private void SetThumbSize(int size)
+    {
+        _thumbSize = Math.Max(ThumbMin, Math.Min(ThumbMax, size));
+        if (_thumbLabel != null) _thumbLabel.Text = _thumbSize + " px";
+
+        // Cached thumbnails are size-specific: drop them.
+        foreach (var t in _thumbs.Values) t?.Dispose();
+        _thumbs.Clear();
+
+        if (_fileList != null)
+        {
+            _fileList.ItemHeight = _thumbSize + 8;
+            _fileList.Invalidate();
+        }
+        RebuildGallery();
+    }
+
     /// <summary>Rebuilds the pagination dots for the measurement gallery.</summary>
     private void BuildGalleryPager()
     {
         if (_galleryPager == null || _gallery == null) return;
         _galleryPager.Controls.Clear();
         int total = Measurements.All.Length;
-        int pages = (int)Math.Ceiling(total / (double)GalleryTilesPerPage);
+        int pages = (int)Math.Ceiling(total / (double)GalleryTilesPerPage());
         if (pages <= 1) return;
 
         for (int i = 0; i < pages; i++)
@@ -696,8 +759,9 @@ public class ConfigForm : Form
     private void ApplyGalleryPage()
     {
         if (_gallery == null) return;
-        int start = _galleryPage * GalleryTilesPerPage;
-        int end = Math.Min(start + GalleryTilesPerPage, _gallery.Controls.Count);
+        int perPage = GalleryTilesPerPage();
+        int start = _galleryPage * perPage;
+        int end = Math.Min(start + perPage, _gallery.Controls.Count);
         for (int i = 0; i < _gallery.Controls.Count; i++)
         {
             _gallery.Controls[i].Visible = i >= start && i < end;
@@ -707,10 +771,16 @@ public class ConfigForm : Form
 
     private Panel MakeMeasurementTile(Measurement m)
     {
+        // Everything scales from the 48 px baseline set by the thumbnail controls.
+        double sf = _thumbSize / 48.0;
+        var (tw, th) = GalleryTileSize();
+        int pad = Math.Max(4, (int)(8 * sf));
+        int badgeH = (int)(30 * sf);
+
         var tile = new Panel
         {
-            Size = new Size(108, 84),
-            Margin = new Padding(5),
+            Size = new Size(tw, th),
+            Margin = new Padding(4),
             BackColor = Color.FromArgb(45, 45, 60),
             BorderStyle = BorderStyle.FixedSingle,
             Cursor = Cursors.Hand,
@@ -720,9 +790,9 @@ public class ConfigForm : Form
         var badge = new Label
         {
             Text = m.Badge,
-            Location = new Point(8, 8),
-            Size = new Size(92, 30),
-            Font = new Font("Segoe UI", 12, FontStyle.Bold),
+            Location = new Point(pad, pad),
+            Size = new Size(tw - pad * 2, badgeH),
+            Font = new Font("Segoe UI", Math.Max(7f, 12f * (float)sf), FontStyle.Bold),
             ForeColor = Color.FromArgb(255, 190, 60),
             TextAlign = ContentAlignment.MiddleCenter,
             BackColor = Color.FromArgb(60, 60, 80),
@@ -730,8 +800,8 @@ public class ConfigForm : Form
         var name = new Label
         {
             Text = m.Label,
-            Location = new Point(4, 44),
-            Size = new Size(100, 36),
+            Location = new Point(4, pad + badgeH + 4),
+            Size = new Size(tw - 8, Math.Max(16, th - (pad + badgeH + 8))),
             Font = new Font("Segoe UI", 7.5f),
             ForeColor = Color.FromArgb(210, 210, 220),
             TextAlign = ContentAlignment.TopCenter,
@@ -742,37 +812,62 @@ public class ConfigForm : Form
         // Hover feedback so the tiles read as buttons.
         var normal = tile.BackColor;
         var hover = Color.FromArgb(62, 62, 84);
-        tile.MouseEnter += (_, _) => tile.BackColor = hover;
-        tile.MouseLeave += (_, _) => tile.BackColor = normal;
+
+        // Labels are real controls: they swallow mouse events, so the same handlers
+        // are wired to the tile AND its children, in tile coordinates.
+        Point ToTile(object? sender, MouseEventArgs e)
+        {
+            if (sender is Control c && c != tile) return new Point(e.X + c.Left, e.Y + c.Top);
+            return e.Location;
+        }
+        void OnEnter(object? _, EventArgs __) => tile.BackColor = hover;
+        void OnLeave(object? _, EventArgs __)
+        {
+            // Moving from the tile onto a child must not flicker the hover off.
+            if (!tile.ClientRectangle.Contains(tile.PointToClient(Cursor.Position)))
+                tile.BackColor = normal;
+        }
 
         // Click-vs-drag: a plain click adds the element, a drag past the system
         // drag threshold drops it at the release point.
         Point dragStart = Point.Empty;
         bool dragging = false;
 
-        tile.MouseDown += (_, e) =>
+        void OnDown(object? snd, MouseEventArgs e)
         {
-            if (e.Button == MouseButtons.Left)
-            {
-                dragStart = e.Location;
-                dragging = false;
-            }
-        };
-        tile.MouseMove += (_, e) =>
+            if (e.Button != MouseButtons.Left) return;
+            dragStart = ToTile(snd, e);
+            dragging = false;
+        }
+        void OnMove(object? snd, MouseEventArgs e)
         {
             if (e.Button != MouseButtons.Left || dragging) return;
-            if (Math.Abs(e.X - dragStart.X) < SystemInformation.DragSize.Width / 2 &&
-                Math.Abs(e.Y - dragStart.Y) < SystemInformation.DragSize.Height / 2) return;
+            var pt = ToTile(snd, e);
+            if (Math.Abs(pt.X - dragStart.X) < SystemInformation.DragSize.Width / 2 &&
+                Math.Abs(pt.Y - dragStart.Y) < SystemInformation.DragSize.Height / 2) return;
             dragging = true;
             tile.DoDragDrop(m.Id, DragDropEffects.Move);
-        };
-        tile.MouseUp += (_, e) =>
+        }
+        void OnUp(object? _, MouseEventArgs e)
         {
             if (e.Button == MouseButtons.Left && !dragging)
                 ClickAddElement(m.Id);
             dragging = false;
-        };
-        tile.DoubleClick += (_, _) => ClickAddElement(m.Id);
+        }
+        void OnDoubleClick(object? _, EventArgs __) => ClickAddElement(m.Id);
+
+        var targets = new List<Control> { tile };
+        targets.AddRange(tile.Controls.Cast<Control>());
+        foreach (var t in targets)
+        {
+            t.MouseEnter += OnEnter;
+            t.MouseLeave += OnLeave;
+            t.MouseDown += OnDown;
+            t.MouseMove += OnMove;
+            t.MouseUp += OnUp;
+            t.DoubleClick += OnDoubleClick;
+            t.Cursor = Cursors.Hand;
+        }
 
         return tile;
     }
@@ -989,7 +1084,7 @@ public class ConfigForm : Form
             ForeColor = Color.White,
             BorderStyle = BorderStyle.FixedSingle,
             DrawMode = DrawMode.OwnerDrawFixed,
-            ItemHeight = ThumbSize + 8,
+            ItemHeight = _thumbSize + 8,
             IntegralHeight = false,
         };
         list.DrawItem += (_, e) =>
@@ -1000,12 +1095,12 @@ public class ConfigForm : Form
             bool active = string.Equals(path, Cur.Image, StringComparison.OrdinalIgnoreCase);
             using (var bg = new SolidBrush(selected ? Color.FromArgb(60, 70, 110) : Color.FromArgb(24, 24, 34)))
                 e.Graphics.FillRectangle(bg, e.Bounds);
-            var thumbRect = new Rectangle(e.Bounds.X + 4, e.Bounds.Y + 4, ThumbSize, ThumbSize);
+            var thumbRect = new Rectangle(e.Bounds.X + 4, e.Bounds.Y + 4, _thumbSize, _thumbSize);
             var thumb = GetThumb(path);
             if (thumb != null) e.Graphics.DrawImage(thumb, thumbRect);
             else e.Graphics.DrawRectangle(Pens.DimGray, thumbRect);
             if (active) using (var pen = new Pen(Color.FromArgb(255, 140, 0), 2)) e.Graphics.DrawRectangle(pen, thumbRect);
-            var textRect = new Rectangle(thumbRect.Right + 6, e.Bounds.Y, e.Bounds.Width - ThumbSize - 14, e.Bounds.Height);
+            var textRect = new Rectangle(thumbRect.Right + 6, e.Bounds.Y, e.Bounds.Width - _thumbSize - 14, e.Bounds.Height);
             TextRenderer.DrawText(e.Graphics, Path.GetFileName(path), list.Font, textRect, Color.White,
                 TextFormatFlags.VerticalCenter | TextFormatFlags.EndEllipsis | TextFormatFlags.WordBreak);
         };
@@ -1019,14 +1114,14 @@ public class ConfigForm : Form
         Image? thumb = null;
         try
         {
-            using var src = PanelKit.Media.IsVideo(path) ? PanelKit.Media.VideoThumbnail(path, ThumbSize * 2, ThumbSize * 2) : PanelKit.Media.LoadStill(path, ThumbSize * 2, ThumbSize * 2);
+            using var src = PanelKit.Media.IsVideo(path) ? PanelKit.Media.VideoThumbnail(path, _thumbSize * 2, _thumbSize * 2) : PanelKit.Media.LoadStill(path, _thumbSize * 2, _thumbSize * 2);
             if (src != null)
             {
-                using var sq = new SKBitmap(ThumbSize, ThumbSize);
+                using var sq = new SKBitmap(_thumbSize, _thumbSize);
                 using (var c = new SKCanvas(sq))
                 {
                     c.Clear(SKColors.Black);
-                    FrameRenderer.DrawFitted(c, src, new SKRect(0, 0, ThumbSize, ThumbSize), "cover");
+                    FrameRenderer.DrawFitted(c, src, new SKRect(0, 0, _thumbSize, _thumbSize), "cover");
                 }
                 thumb = ToGdi(sq);
             }
