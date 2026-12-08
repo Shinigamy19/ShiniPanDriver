@@ -67,6 +67,11 @@ public class ConfigForm : Form
     // Preview caches: decoding the source on every drag/mouse move made the preview lag.
     private string? _bgKey;
     private SKBitmap? _bgCache;
+
+    // Animated preview (GIF / video): one player plus a timer that repaints on frame change.
+    private GifPlayer? _previewGif;
+    private SKBitmap? _lastAnimFrame;
+    private readonly System.Windows.Forms.Timer _animTimer = new() { Interval = 80 };
     private readonly Dictionary<string, Image?> _thumbs = new(StringComparer.OrdinalIgnoreCase);
 
     // Thumbnail size (file list and gallery tiles), driven from the status bar.
@@ -191,6 +196,16 @@ public class ConfigForm : Form
             PanelRunner.SetLive(Clone(_tx), Clone(_fx));
         };
         _liveTimer.Start();
+
+        // Animated preview: repaint only when the GIF/video player produced a new frame.
+        _animTimer.Tick += (_, _) =>
+        {
+            if (_previewGif == null) return;
+            var frame = _previewGif.GetCurrentFrame();
+            if (ReferenceEquals(frame, _lastAnimFrame)) return;
+            _lastAnimFrame = frame;
+            UpdatePreview(pushLive: false);
+        };
 
         SetSection("media");
         UpdatePreview();
@@ -1154,23 +1169,67 @@ public class ConfigForm : Form
         return bmp;
     }
 
-    /// <summary>Background for the preview, decoded once per file/panel and reused on every redraw.</summary>
+    /// <summary>Background for the preview, decoded once per file/panel and reused on every redraw.
+    /// GIFs and videos keep a player alive so the preview animates.</summary>
     private SKBitmap? GetPreviewBackground(string? path, int w, int h)
     {
-        if (path == null || !File.Exists(path)) return null;
+        if (path == null || !File.Exists(path)) { StopPreviewAnimation(); return null; }
         var key = $"{path}|{File.GetLastWriteTimeUtc(path).Ticks}|{w}x{h}";
-        if (key == _bgKey) return _bgCache;
+        if (key == _bgKey)
+            return _previewGif != null ? _previewGif.GetCurrentFrame() : _bgCache;
+
         _bgCache?.Dispose();
         _bgCache = null;
+        StopPreviewAnimation();
         _bgKey = key;
         try
         {
-            if (PanelKit.Media.IsVideo(path)) _bgCache = PanelKit.Media.VideoThumbnail(path, w, h);
-            else if (PanelKit.Media.IsGif(path)) { using var gif = new GifPlayer(path, w, h); _bgCache = gif.GetCurrentFrame().Copy(); }
+            if (PanelKit.Media.IsGif(path))
+            {
+                _previewGif = new GifPlayer(path, w, h);
+                StartPreviewAnimation();
+            }
+            else if (PanelKit.Media.IsVideo(path))
+            {
+                // Show the first frame while ffmpeg converts the clip in the background.
+                _bgCache = PanelKit.Media.VideoThumbnail(path, w, h);
+                string videoPath = path;
+                int vw = w, vh = h;
+                Task.Run(() =>
+                {
+                    var gifPath = PanelKit.Media.ConvertVideo(videoPath, vw, vh);
+                    if (gifPath == null || IsDisposed || !IsHandleCreated) return;
+                    try
+                    {
+                        BeginInvoke((Action)(() =>
+                        {
+                            if (_bgKey != key) return; // selection changed meanwhile
+                            _previewGif = new GifPlayer(gifPath, vw, vh);
+                            StartPreviewAnimation();
+                            UpdatePreview(pushLive: false);
+                        }));
+                    }
+                    catch (InvalidOperationException) { /* form closed */ }
+                });
+            }
             else _bgCache = PanelKit.Media.LoadStill(path, w, h);
         }
         catch { _bgCache = null; }
-        return _bgCache;
+        return _previewGif != null ? _previewGif.GetCurrentFrame() : _bgCache;
+    }
+
+    private void StartPreviewAnimation()
+    {
+        _lastAnimFrame = null;
+        _animTimer.Start();
+    }
+
+    private void StopPreviewAnimation()
+    {
+        _animTimer.Stop();
+        _previewGif?.Dispose();
+        _previewGif = null;
+        _lastAnimFrame = null;
     }
 
     private void RefreshFileList()
@@ -1452,7 +1511,7 @@ public class ConfigForm : Form
 
     // ---------- Preview ----------
 
-    private void UpdatePreview()
+    private void UpdatePreview(bool pushLive = true)
     {
         try
         {
@@ -1506,7 +1565,7 @@ public class ConfigForm : Form
             _preview.Refresh();
 
             if (_deviceInfo != null) _deviceInfo.Text = BuildDiagnostics();
-            _liveDirty = true;
+            if (pushLive) _liveDirty = true;
         }
         catch (Exception ex)
         {
@@ -1519,6 +1578,8 @@ public class ConfigForm : Form
     protected override void OnFormClosed(FormClosedEventArgs e)
     {
         _liveTimer.Dispose();
+        _animTimer.Dispose();
+        StopPreviewAnimation();
         // Unsaved edits are dropped: panels go back to the loaded (or just saved) config.
         PanelRunner.SetLive(null, null);
         _bgCache?.Dispose();
