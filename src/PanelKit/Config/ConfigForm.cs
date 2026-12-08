@@ -192,8 +192,8 @@ public class ConfigForm : Form
         _liveTimer.Tick += (_, _) =>
         {
             if (!_liveDirty) return;
-            _liveDirty = false;
-            PanelRunner.SetLive(Clone(_tx), Clone(_fx));
+            if (DateTime.Now - _lastLivePush < TimeSpan.FromMilliseconds(_liveTimer.Interval)) return;
+            PushLiveNow();
         };
         _liveTimer.Start();
 
@@ -214,6 +214,16 @@ public class ConfigForm : Form
 
     private readonly System.Windows.Forms.Timer _liveTimer = new() { Interval = 66 };
     private bool _liveDirty;
+    private DateTime _lastLivePush = DateTime.MinValue;
+
+    /// <summary>Sends the current settings to the running loop right away (leading edge);
+    /// the timer coalesces the rest of a drag (trailing edge).</summary>
+    private void PushLiveNow()
+    {
+        _lastLivePush = DateTime.Now;
+        _liveDirty = false;
+        PanelRunner.SetLive(Clone(_tx), Clone(_fx));
+    }
 
     private static PanelSettings Clone(PanelSettings s) =>
         System.Text.Json.JsonSerializer.Deserialize<PanelSettings>(System.Text.Json.JsonSerializer.Serialize(s))!;
@@ -1565,7 +1575,13 @@ public class ConfigForm : Form
             _preview.Refresh();
 
             if (_deviceInfo != null) _deviceInfo.Text = BuildDiagnostics();
-            if (pushLive) _liveDirty = true;
+            if (pushLive)
+            {
+                _liveDirty = true;
+                // First edit of a burst goes out immediately so the panels move with the preview.
+                if (DateTime.Now - _lastLivePush >= TimeSpan.FromMilliseconds(_liveTimer.Interval))
+                    PushLiveNow();
+            }
         }
         catch (Exception ex)
         {

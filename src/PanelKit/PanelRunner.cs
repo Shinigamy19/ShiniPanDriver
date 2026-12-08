@@ -262,6 +262,10 @@ public static class PanelRunner
             }
             snap.Weather = weatherHolder.Weather;
 
+            // Render every due frame first, then hand them to the backends in one
+            // burst: both panels start transmitting together instead of one
+            // waiting for the other's render. PushFrame only enqueues.
+            var pending = new List<(IPanelBackend backend, byte[] jpeg)>();
             foreach (var state in states)
             {
                 var want = (state.IsTx ? Volatile.Read(ref _liveTx) : Volatile.Read(ref _liveFx)) ?? state.Original;
@@ -293,14 +297,14 @@ public static class PanelRunner
                     if (k == state.LastKey && state.LastJpeg != null)
                     {
                         if (now - state.LastPush < KeepAlive) continue;
-                        b.PushFrame(state.LastJpeg);
+                        pending.Add((b, state.LastJpeg));
                     }
                     else
                     {
                         var jpeg = FrameRenderer.Render(b.Width, b.Height, "PANELKIT", rot, bg, sensorText,
                             settings.TitleX, settings.TitleY, settings.SensorX, settings.SensorY, settings.ClockX, settings.ClockY,
                             overlay.Count > 0 ? overlay : null, round, settings.Fit);
-                        b.PushFrame(jpeg);
+                        pending.Add((b, jpeg));
                         state.LastKey = k;
                         state.LastJpeg = jpeg;
                     }
@@ -308,6 +312,7 @@ public static class PanelRunner
                 }
                 catch (Exception ex) { log($"err ({state.Backend.Name}): {ex.Message}"); }
             }
+            foreach (var (backend, jpeg) in pending) backend.PushFrame(jpeg);
 
             // Sleep until the next panel is due (never busy-wait).
             var due = states.Min(s => s.NextFrame);
