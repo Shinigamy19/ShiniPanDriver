@@ -43,7 +43,13 @@ public class ConfigForm : Form
     private TrackBar? _rotation;
     private Label? _rotationValue;
     private Label? _zoomValue;
-    private double _zoom = 1.0;
+
+    // Preview display: fit the whole panel, or an absolute zoom with panning.
+    private bool _fitPreview = true;
+    private double _previewScale = 1.0;
+    private int _panX, _panY;
+    private bool _panning;
+    private Point _panStart;
     private ComboBox? _layout;
     private NumericUpDown? _interval;
     private CheckBox? _chkCpu, _chkGpu, _chkRam, _chkClocks, _chkFans, _chkNames, _chkDisk, _chkNet;
@@ -149,10 +155,20 @@ public class ConfigForm : Form
         _rightPanel.BackColor = Color.FromArgb(32, 32, 44);
         _rightPanel.AutoScroll = true;
 
-        // Bottom status bar
+        // Bottom status bar with always-visible preview controls
         var statusBar = new Panel { Location = new Point(0, 700), Size = new Size(1160, 60), BackColor = Color.FromArgb(16, 16, 22) };
-        _statusLabel = new Label { Text = "", Location = new Point(10, 8), Size = new Size(1140, 44), Font = new Font("Consolas", 9), ForeColor = Color.FromArgb(120, 200, 120) };
-        statusBar.Controls.Add(_statusLabel);
+        _statusLabel = new Label { Text = "", Location = new Point(10, 8), Size = new Size(668, 44), Font = new Font("Consolas", 9), ForeColor = Color.FromArgb(120, 200, 120) };
+
+        var btnFit = MakeButton("Ajustar", 690, 16, 80, 26);
+        btnFit.Click += (_, _) => FitPreview();
+        var btnActual = MakeButton("1:1", 776, 16, 46, 26);
+        btnActual.Click += (_, _) => SetZoom(1.0);
+        var btnZoomOut = MakeButton("−", 828, 16, 32, 26);
+        btnZoomOut.Click += (_, _) => SetZoom(PreviewScale() / 1.25);
+        var btnZoomIn = MakeButton("+", 864, 16, 32, 26);
+        btnZoomIn.Click += (_, _) => SetZoom(PreviewScale() * 1.25);
+        _zoomValue = new Label { Text = "", Location = new Point(902, 20), Size = new Size(180, 20), ForeColor = Color.White };
+        statusBar.Controls.AddRange(new Control[] { _statusLabel, btnFit, btnActual, btnZoomOut, btnZoomIn, _zoomValue });
 
         Controls.AddRange(new Control[] { _leftPanel, _preview, _rightPanel, statusBar });
 
@@ -167,6 +183,7 @@ public class ConfigForm : Form
 
         SetSection("media");
         UpdatePreview();
+        UpdateZoomLabel();
     }
 
     private readonly System.Windows.Forms.Timer _liveTimer = new() { Interval = 66 };
@@ -266,7 +283,7 @@ public class ConfigForm : Form
         _leftPanel.Controls.Clear();
         _rightPanel.Controls.Clear();
         _mode = null; _imageBox = null; _folderBox = null; _fileList = null;
-        _brightness = null; _brightnessValue = null; _fps = null; _rotation = null; _rotationValue = null; _zoomValue = null; _layout = null; _interval = null;
+        _brightness = null; _brightnessValue = null; _fps = null; _rotation = null; _rotationValue = null; _layout = null; _interval = null;
         _chkCpu = _chkGpu = _chkRam = _chkClocks = _chkFans = _chkNames = _chkDisk = _chkNet = null;
         _titleX = _titleY = _sensorX = _sensorY = _clockX = _clockY = null;
         _deviceInfo = null;
@@ -408,18 +425,7 @@ public class ConfigForm : Form
         _rightPanel.Controls.AddRange(new Control[] { _rotation, _rotationValue });
         y += 44;
 
-        AddRightLabel("Zoom:", 12, y);
-        var zoomOut = MakeButton("−", 130, y - 2, 34, 26);
-        zoomOut.Click += (_, _) => SetZoom(_zoom / 1.25);
-        var zoomIn = MakeButton("+", 170, y - 2, 34, 26);
-        zoomIn.Click += (_, _) => SetZoom(_zoom * 1.25);
-        var zoomFit = MakeButton("Ajustar", 210, y - 2, 76, 26);
-        zoomFit.Click += (_, _) => SetZoom(1.0);
-        _zoomValue = new Label { Text = "100%", Location = new Point(294, y + 2), Size = new Size(60, 20), ForeColor = Color.White };
-        _rightPanel.Controls.AddRange(new Control[] { zoomOut, zoomIn, zoomFit, _zoomValue });
-        y += 44;
-
-        var hint = new Label { Text = "Doble clic en un archivo para usarlo.\nArrastrá los elementos en el preview para moverlos.", Location = new Point(130, y), Size = new Size(280, 44), Font = new Font("Segoe UI", 8), ForeColor = Color.Gray };
+        var hint = new Label { Text = "Doble clic en un archivo para usarlo.\nCtrl + rueda del mouse sobre el preview = zoom.", Location = new Point(130, y), Size = new Size(280, 44), Font = new Font("Segoe UI", 8), ForeColor = Color.Gray };
         _rightPanel.Controls.Add(hint);
     }
 
@@ -1178,6 +1184,12 @@ public class ConfigForm : Form
 
     private void Preview_MouseDown(object? sender, MouseEventArgs e)
     {
+        if (e.Button == MouseButtons.Right)
+        {
+            // Right-drag pans the zoomed preview.
+            if (!_fitPreview) { _panning = true; _panStart = e.Location; _preview.Capture = true; }
+            return;
+        }
         if (e.Button != MouseButtons.Left) return;
 
         // Placed elements take priority (hit test in image coords)
@@ -1204,24 +1216,61 @@ public class ConfigForm : Form
         _dragOffsetY = (int)(e.Y - (ey * scale + offY));
     }
 
-    private double PreviewScale()
+    /// <summary>Scale that makes the whole panel fit inside the preview box.</summary>
+    private double FitScale()
     {
         var (w, h) = GetPanelSize();
-        return Math.Min((double)_preview.Width / w, (double)_preview.Height / h) * _zoom;
+        return Math.Min((double)_preview.Width / w, (double)_preview.Height / h);
     }
+
+    private double PreviewScale() => _fitPreview ? FitScale() : _previewScale;
 
     private (int offX, int offY) PreviewOffset()
     {
         var (w, h) = GetPanelSize();
         double scale = PreviewScale();
-        return ((int)((_preview.Width - w * scale) / 2), (int)((_preview.Height - h * scale) / 2));
+        int offX = (int)((_preview.Width - w * scale) / 2);
+        int offY = (int)((_preview.Height - h * scale) / 2);
+        if (!_fitPreview) { offX += _panX; offY += _panY; }
+        return (offX, offY);
     }
 
-    /// <summary>Vendor-style zoom: Ctrl+scroll or the +/- buttons; 50%..400%.</summary>
-    private void SetZoom(double z)
+    /// <summary>Absolute zoom (1.0 = one image pixel per screen pixel); leaves fit mode.</summary>
+    private void SetZoom(double scale)
     {
-        _zoom = Math.Max(0.5, Math.Min(4.0, z));
-        if (_zoomValue != null) _zoomValue.Text = (int)(_zoom * 100) + "%";
+        _fitPreview = false;
+        _previewScale = Math.Max(0.1, Math.Min(4.0, scale));
+        UpdateZoomLabel();
+        UpdatePreview();
+    }
+
+    /// <summary>Back to showing the whole panel, resetting any pan.</summary>
+    private void FitPreview()
+    {
+        _fitPreview = true;
+        _panX = _panY = 0;
+        UpdateZoomLabel();
+        UpdatePreview();
+    }
+
+    private void UpdateZoomLabel()
+    {
+        if (_zoomValue == null) return;
+        _zoomValue.Text = (int)Math.Round(PreviewScale() * 100) + "%" + (_fitPreview ? " · ajuste" : "");
+        // In zoom mode a right-drag pans; hint it with the cursor.
+        _preview.Cursor = _fitPreview ? Cursors.Default : Cursors.SizeAll;
+    }
+
+    /// <summary>Pans the zoomed preview, clamped so the image cannot be dragged off-screen.</summary>
+    private void PanBy(int dx, int dy)
+    {
+        if (_fitPreview) return;
+        var (w, h) = GetPanelSize();
+        double scale = PreviewScale();
+        int maxX = Math.Max(0, (int)((w * scale - _preview.Width) / 2));
+        int maxY = Math.Max(0, (int)((h * scale - _preview.Height) / 2));
+        _panX = Math.Max(-maxX, Math.Min(maxX, _panX + dx));
+        _panY = Math.Max(-maxY, Math.Min(maxY, _panY + dy));
         UpdatePreview();
     }
 
@@ -1229,7 +1278,7 @@ public class ConfigForm : Form
     {
         if ((ModifierKeys & Keys.Control) == 0) return;
         if (!_preview.Bounds.Contains(PointToClient(Cursor.Position))) return;
-        SetZoom(_zoom * (e.Delta > 0 ? 1.1 : 1 / 1.1));
+        SetZoom(PreviewScale() * (e.Delta > 0 ? 1.1 : 1 / 1.1));
     }
 
     private int FindPlacedElementAt(int ix, int iy)
@@ -1246,6 +1295,12 @@ public class ConfigForm : Form
 
     private void Preview_MouseMove(object? sender, MouseEventArgs e)
     {
+        if (_panning)
+        {
+            PanBy(e.X - _panStart.X, e.Y - _panStart.Y);
+            _panStart = e.Location;
+            return;
+        }
         if (_dragPlacedIndex >= 0)
         {
             var (pix, piy) = PictureBoxToImage(e.X - _dragOffsetX, e.Y - _dragOffsetY);
@@ -1290,6 +1345,12 @@ public class ConfigForm : Form
 
     private void Preview_MouseUp(object? sender, MouseEventArgs e)
     {
+        if (e.Button == MouseButtons.Right)
+        {
+            _panning = false;
+            _preview.Capture = false;
+            return;
+        }
         _dragElement = null;
         _dragPlacedIndex = -1;
     }
@@ -1306,7 +1367,7 @@ public class ConfigForm : Form
             int rot = settings.Rotation;
 
             _statusLabel.ForeColor = Color.FromArgb(120, 200, 120);
-            _statusLabel.Text = $"tab={(_isTx ? "TX" : "FX")} section={_section} Img={settings.Image ?? "(none)"} rot={rot} zoom={(int)(_zoom * 100)}% mode={settings.Mode}";
+            _statusLabel.Text = $"tab={(_isTx ? "TX" : "FX")} section={_section} Img={settings.Image ?? "(none)"} rot={rot} zoom={(int)Math.Round(PreviewScale() * 100)}% mode={settings.Mode}";
 
             var bg = GetPreviewBackground(settings.Image, w, h);
             // Show what the physical panel shows: the runner adds the panel's mounting
