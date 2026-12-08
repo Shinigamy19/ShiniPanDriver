@@ -30,6 +30,8 @@ Test runner: dotnet test (xUnit) + manual hardware verification via elevated pro
 - T9 | S4,S7 | inline | DONE — sensor reader (LibreHardwareMonitor) + sensor/combined modes + 180 rotation
 - T10 | S4 | inline | DONE — slideshow (imageFolder + slideshowSeconds)
 - T11 | S1 | inline | DONE — Windows service mode (--service/--install-service/--uninstall-service) (odd/tasks/panelkit.md)
+- T12 | S4 | inline | DONE — vendor-style editor parity: round window, rotate slider, preview fit/zoom/pan, gallery pagination, bar/gauge widgets, weather query, background selector, thumbnail size, animated GIF/video previews. Commits a447754, 2137665, 3e985f5, 4f9a2e7, 6abf766, 33d2a44, 726f5d7, 6940767, 68c02f9
+- T13 | S5 | inline | DONE — UX refactor: Sensor and Device merged into one scrollable Pantalla section; live edits push to both panels on the leading edge and the runner enqueues both frames in one burst. Commits 9122439, eaed153
 
 ## Log
 
@@ -54,3 +56,8 @@ Test runner: dotnet test (xUnit) + manual hardware verification via elevated pro
 - 2026-12-04: WinExe tray app (NotifyIcon) with Start/Stop/Config/Exit. Commits 412250d, bde6a71.
 - 2026-12-04: Fixed WinExe build (PlatformTarget x64, removed RuntimeIdentifier). Commit fc33708. Window now shows correctly.
 - 2026-12-06: TrayApp now delegates to PanelRunner (its duplicate loop ignored placed elements, widgets, round layout and the FX image). Per-panel fps, 1 Hz sensor polling, weather kept between frames, media decoded once and downscaled, GIF frames cached by index. Sensor fixes: CPU Package/Tctl priority, VRAM MB->GB, iGPU skipped when a dGPU exists, disk via DriveInfo (storage/SMART polling off), network summed in KB/s. Preview: cached background, imageFit (cover/contain/stretch), bicubic display, video first frame, FX mounting rotation removed, thumbnails in file lists, per-element colour and font size.
+- 2026-12-06: Editor vendor parity: round window (ID-COOLING), rotate slider 0/90/180/270, preview zoom with Ctrl+wheel, measurement gallery with pagination, progress-bar and circular-gauge widgets, Weather Query, Select Background/Reset. Commits a447754, 2137665, 3e985f5, 4f9a2e7, 6abf766, 33d2a44.
+- 2026-12-06: UX refactor: Sensor+Device merged into one scrollable Pantalla section with group headers and deduplicated controls. Commit 9122439.
+- 2026-12-06: Preview display control: Ajustar / 1:1 / −/+ / % in the status bar (absolute scale, right-drag pan) and Miniaturas −/+ (32-96 px) that rescales the file list and gallery tiles. Harness fixes found two real bugs: tile labels swallowed clicks, and pagination read ClientSize (scrollbar-dependent). Commits 726f5d7, 6940767.
+- 2026-12-06: GIF and video backgrounds animate in the editor preview (GifPlayer kept alive, 80 ms timer repaints only on frame change; video converted in the background). Commit 68c02f9.
+- 2026-12-06: Live edits reach both panels together: leading-edge push in the editor and a single enqueue burst in the runner (both backends already transmit on their own worker threads). Commit eaed153.
