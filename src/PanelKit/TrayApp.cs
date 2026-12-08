@@ -94,7 +94,8 @@ public class TrayApp : Form
         UpdateStatus("Estado: Ejecutando...");
         _log.Clear();
         _cts = new CancellationTokenSource();
-        _worker = new Thread(() => RunLoop(_cts.Token)) { IsBackground = true };
+        // Below normal: the panels must never compete with games or work for CPU.
+        _worker = new Thread(() => RunLoop(_cts.Token)) { IsBackground = true, Priority = ThreadPriority.BelowNormal, Name = "PanelRender" };
         _worker.Start();
     }
 

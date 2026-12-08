@@ -29,7 +29,6 @@ public class ConfigForm : Form
     private readonly Button _btnTx = new();
     private readonly Button _btnFx = new();
     private readonly Button _btnMedia = new();
-    private readonly Button _btnSensor = new();
     private readonly Button _btnSlide = new();
     private readonly Button _btnDevice = new();
 
@@ -144,10 +143,11 @@ public class ConfigForm : Form
             AddPlacedElement(id, ix, iy);
         };
 
-        // Right panel: settings
+        // Right panel: settings (scrollable: the merged section is taller than the panel)
         _rightPanel.Location = new Point(720, 54);
         _rightPanel.Size = new Size(430, 640);
         _rightPanel.BackColor = Color.FromArgb(32, 32, 44);
+        _rightPanel.AutoScroll = true;
 
         // Bottom status bar
         var statusBar = new Panel { Location = new Point(0, 700), Size = new Size(1160, 60), BackColor = Color.FromArgb(16, 16, 22) };
@@ -156,9 +156,24 @@ public class ConfigForm : Form
 
         Controls.AddRange(new Control[] { _leftPanel, _preview, _rightPanel, statusBar });
 
+        // Push edits to the running panels at most ~15 times a second (drags fire far more often).
+        _liveTimer.Tick += (_, _) =>
+        {
+            if (!_liveDirty) return;
+            _liveDirty = false;
+            PanelRunner.SetLive(Clone(_tx), Clone(_fx));
+        };
+        _liveTimer.Start();
+
         SetSection("media");
         UpdatePreview();
     }
+
+    private readonly System.Windows.Forms.Timer _liveTimer = new() { Interval = 66 };
+    private bool _liveDirty;
+
+    private static PanelSettings Clone(PanelSettings s) =>
+        System.Text.Json.JsonSerializer.Deserialize<PanelSettings>(System.Text.Json.JsonSerializer.Serialize(s))!;
 
     // ---------- Top bar ----------
 
@@ -178,14 +193,12 @@ public class ConfigForm : Form
 
         // Section selector
         StyleSectionButton(_btnMedia, "Media", 450, 9, 85);
-        StyleSectionButton(_btnSensor, "Sensor", 540, 9, 85);
-        StyleSectionButton(_btnSlide, "SlideShow", 630, 9, 95);
-        StyleSectionButton(_btnDevice, "Device", 730, 9, 85);
+        StyleSectionButton(_btnSlide, "SlideShow", 540, 9, 95);
+        StyleSectionButton(_btnDevice, "Pantalla", 640, 9, 95);
         _btnMedia.Click += (_, _) => SetSection("media");
-        _btnSensor.Click += (_, _) => SetSection("sensor");
         _btnSlide.Click += (_, _) => SetSection("slideshow");
         _btnDevice.Click += (_, _) => SetSection("device");
-        topBar.Controls.AddRange(new Control[] { _btnMedia, _btnSensor, _btnSlide, _btnDevice });
+        topBar.Controls.AddRange(new Control[] { _btnMedia, _btnSlide, _btnDevice });
 
         // Save button (top right, like vendor tools)
         var btnSave = new Button
@@ -225,11 +238,9 @@ public class ConfigForm : Form
         _btnFx.ForeColor = !_isTx ? Color.White : Color.FromArgb(200, 200, 210);
 
         _btnMedia.BackColor = _section == "media" ? Color.FromArgb(0, 120, 215) : Color.FromArgb(32, 32, 44);
-        _btnSensor.BackColor = _section == "sensor" ? Color.FromArgb(0, 120, 215) : Color.FromArgb(32, 32, 44);
         _btnSlide.BackColor = _section == "slideshow" ? Color.FromArgb(0, 120, 215) : Color.FromArgb(32, 32, 44);
         _btnDevice.BackColor = _section == "device" ? Color.FromArgb(0, 120, 215) : Color.FromArgb(32, 32, 44);
         _btnMedia.ForeColor = _section == "media" ? Color.White : Color.FromArgb(200, 200, 210);
-        _btnSensor.ForeColor = _section == "sensor" ? Color.White : Color.FromArgb(200, 200, 210);
         _btnSlide.ForeColor = _section == "slideshow" ? Color.White : Color.FromArgb(200, 200, 210);
         _btnDevice.ForeColor = _section == "device" ? Color.White : Color.FromArgb(200, 200, 210);
     }
@@ -267,7 +278,6 @@ public class ConfigForm : Form
         switch (_section)
         {
             case "media": BuildMediaSection(); break;
-            case "sensor": BuildSensorSection(); break;
             case "slideshow": BuildSlideshowSection(); break;
             case "device": BuildDeviceSection(); break;
         }
@@ -279,6 +289,25 @@ public class ConfigForm : Form
         var lbl = new Label { Text = text, Location = new Point(x, y), Size = new Size(parent.Width - 16, 22), Font = new Font("Segoe UI", 9, FontStyle.Bold), ForeColor = Color.FromArgb(140, 180, 255) };
         parent.Controls.Add(lbl);
         return lbl;
+    }
+
+    /// <summary>Group header in the settings panel: accent title plus a separator line.</summary>
+    private void AddGroupHeader(Panel parent, string text, int y)
+    {
+        parent.Controls.Add(new Label
+        {
+            Text = text,
+            Location = new Point(8, y),
+            AutoSize = true,
+            Font = new Font("Segoe UI", 9, FontStyle.Bold),
+            ForeColor = Color.FromArgb(140, 180, 255),
+        });
+        parent.Controls.Add(new Panel
+        {
+            Location = new Point(8, y + 21),
+            Size = new Size(392, 1),
+            BackColor = Color.FromArgb(70, 70, 90),
+        });
     }
 
     private void BuildMediaSection()
@@ -390,75 +419,7 @@ public class ConfigForm : Form
         _rightPanel.Controls.AddRange(new Control[] { zoomOut, zoomIn, zoomFit, _zoomValue });
         y += 44;
 
-        AddRightLabel("Ventana:", 12, y);
-        _layout = new ComboBox { Location = new Point(130, y), Size = new Size(230, 24), DropDownStyle = ComboBoxStyle.DropDownList, BackColor = Color.FromArgb(24, 24, 34), ForeColor = Color.White };
-        _layout.Items.AddRange(new object[] { "Normal", "Redonda (ID-COOLING)" });
-        _layout.SelectedIndex = s.Layout == "round" ? 1 : 0;
-        _layout.SelectedIndexChanged += (_, _) => { s.Layout = _layout.SelectedIndex == 1 ? "round" : "free"; UpdatePreview(); };
-        _rightPanel.Controls.Add(_layout);
-        y += 44;
-
         var hint = new Label { Text = "Doble clic en un archivo para usarlo.\nArrastrá los elementos en el preview para moverlos.", Location = new Point(130, y), Size = new Size(280, 44), Font = new Font("Segoe UI", 8), ForeColor = Color.Gray };
-        _rightPanel.Controls.Add(hint);
-    }
-
-    private void BuildSensorSection()
-    {
-        var s = Cur;
-
-        // --- Left: sensor toggles ---
-        AddSectionLabel(_leftPanel, "Sensores a mostrar");
-        int y = 38;
-        _chkCpu = MakeCheck("CPU", 12, y, s.ShowCpu); y += 26;
-        _chkGpu = MakeCheck("GPU", 12, y, s.ShowGpu); y += 26;
-        _chkRam = MakeCheck("RAM", 12, y, s.ShowRam); y += 26;
-        _chkClocks = MakeCheck("Clocks", 12, y, s.ShowClocks); y += 26;
-        _chkFans = MakeCheck("Fans", 12, y, s.ShowFans); y += 26;
-        _chkNames = MakeCheck("Nombres de componente", 12, y, s.ShowNames); y += 26;
-        _chkDisk = MakeCheck("Disco", 12, y, s.ShowDisk); y += 26;
-        _chkNet = MakeCheck("Red", 12, y, s.ShowNetwork);
-        _chkCpu.CheckedChanged += (_, _) => { s.ShowCpu = _chkCpu.Checked; UpdatePreview(); };
-        _chkGpu.CheckedChanged += (_, _) => { s.ShowGpu = _chkGpu.Checked; UpdatePreview(); };
-        _chkRam.CheckedChanged += (_, _) => { s.ShowRam = _chkRam.Checked; UpdatePreview(); };
-        _chkClocks.CheckedChanged += (_, _) => { s.ShowClocks = _chkClocks.Checked; UpdatePreview(); };
-        _chkFans.CheckedChanged += (_, _) => { s.ShowFans = _chkFans.Checked; UpdatePreview(); };
-        _chkNames.CheckedChanged += (_, _) => { s.ShowNames = _chkNames.Checked; UpdatePreview(); };
-        _chkDisk.CheckedChanged += (_, _) => { s.ShowDisk = _chkDisk.Checked; UpdatePreview(); };
-        _chkNet.CheckedChanged += (_, _) => { s.ShowNetwork = _chkNet.Checked; UpdatePreview(); };
-        _leftPanel.Controls.AddRange(new Control[] { _chkCpu, _chkGpu, _chkRam, _chkClocks, _chkFans, _chkNames, _chkDisk, _chkNet });
-
-        // --- Right: positions ---
-        AddSectionLabel(_rightPanel, "Posiciones (arrastrá en el preview)");
-        y = 38;
-
-        AddRightLabel("Título X:", 12, y);
-        _titleX = MakeNum(130, y, -1, 9999, s.TitleX);
-        AddRightLabel("Y:", 240, y);
-        _titleY = MakeNum(275, y, -1, 9999, s.TitleY);
-        _titleX.ValueChanged += (_, _) => s.TitleX = (int)_titleX.Value;
-        _titleY.ValueChanged += (_, _) => s.TitleY = (int)_titleY.Value;
-        _rightPanel.Controls.AddRange(new Control[] { _titleX, _titleY });
-        y += 36;
-
-        AddRightLabel("Sensores X:", 12, y);
-        _sensorX = MakeNum(130, y, -1, 9999, s.SensorX);
-        AddRightLabel("Y:", 240, y);
-        _sensorY = MakeNum(275, y, -1, 9999, s.SensorY);
-        _sensorX.ValueChanged += (_, _) => s.SensorX = (int)_sensorX.Value;
-        _sensorY.ValueChanged += (_, _) => s.SensorY = (int)_sensorY.Value;
-        _rightPanel.Controls.AddRange(new Control[] { _sensorX, _sensorY });
-        y += 36;
-
-        AddRightLabel("Reloj X:", 12, y);
-        _clockX = MakeNum(130, y, -1, 9999, s.ClockX);
-        AddRightLabel("Y:", 240, y);
-        _clockY = MakeNum(275, y, -1, 9999, s.ClockY);
-        _clockX.ValueChanged += (_, _) => s.ClockX = (int)_clockX.Value;
-        _clockY.ValueChanged += (_, _) => s.ClockY = (int)_clockY.Value;
-        _rightPanel.Controls.AddRange(new Control[] { _clockX, _clockY });
-        y += 46;
-
-        var hint = new Label { Text = "-1 = posición automática.\nLos valores son píxeles en la resolución real del panel.", Location = new Point(130, y), Size = new Size(280, 44), Font = new Font("Segoe UI", 8), ForeColor = Color.Gray };
         _rightPanel.Controls.Add(hint);
     }
 
@@ -497,12 +458,12 @@ public class ConfigForm : Form
     {
         var s = Cur;
 
-        // --- Left: measurement gallery (vendor-style tiles) ---
-        AddSectionLabel(_leftPanel, "Mediciones (arrastrá al preview)");
+        // --- Left: measurement gallery + sensor text toggles ---
+        AddSectionLabel(_leftPanel, "Mediciones");
         _gallery = new FlowLayoutPanel
         {
             Location = new Point(4, 32),
-            Size = new Size(242, 550),
+            Size = new Size(242, 404),
             AutoScroll = true,
             BackColor = Color.FromArgb(24, 24, 34),
             Padding = new Padding(4),
@@ -514,51 +475,70 @@ public class ConfigForm : Form
         // Pagination dots (vendor-style)
         _galleryPager = new FlowLayoutPanel
         {
-            Location = new Point(4, 588),
-            Size = new Size(242, 32),
+            Location = new Point(4, 440),
+            Size = new Size(242, 28),
             FlowDirection = FlowDirection.LeftToRight,
             BackColor = Color.FromArgb(24, 24, 34),
             WrapContents = false,
         };
         _leftPanel.Controls.Add(_galleryPager);
-        BuildGalleryPager();
+        ApplyGalleryPage();
 
-        _leftPanel.Controls.Add(_gallery);
+        // Sensor text-block toggles: the legacy text overlay now lives in the same
+        // section as the element gallery instead of a separate "Sensor" tab.
+        AddSectionLabel(_leftPanel, "Sensores (bloque de texto)", 8, 474);
+        int sy = 500;
+        _chkCpu = MakeCheck("CPU", 12, sy, s.ShowCpu, 106);
+        _chkGpu = MakeCheck("GPU", 130, sy, s.ShowGpu, 106); sy += 24;
+        _chkRam = MakeCheck("RAM", 12, sy, s.ShowRam, 106);
+        _chkClocks = MakeCheck("Clocks", 130, sy, s.ShowClocks, 106); sy += 24;
+        _chkFans = MakeCheck("Fans", 12, sy, s.ShowFans, 106);
+        _chkNames = MakeCheck("Nombres", 130, sy, s.ShowNames, 106); sy += 24;
+        _chkDisk = MakeCheck("Disco", 12, sy, s.ShowDisk, 106);
+        _chkNet = MakeCheck("Red", 130, sy, s.ShowNetwork, 106);
+        _chkCpu.CheckedChanged += (_, _) => { s.ShowCpu = _chkCpu.Checked; UpdatePreview(); };
+        _chkGpu.CheckedChanged += (_, _) => { s.ShowGpu = _chkGpu.Checked; UpdatePreview(); };
+        _chkRam.CheckedChanged += (_, _) => { s.ShowRam = _chkRam.Checked; UpdatePreview(); };
+        _chkClocks.CheckedChanged += (_, _) => { s.ShowClocks = _chkClocks.Checked; UpdatePreview(); };
+        _chkFans.CheckedChanged += (_, _) => { s.ShowFans = _chkFans.Checked; UpdatePreview(); };
+        _chkNames.CheckedChanged += (_, _) => { s.ShowNames = _chkNames.Checked; UpdatePreview(); };
+        _chkDisk.CheckedChanged += (_, _) => { s.ShowDisk = _chkDisk.Checked; UpdatePreview(); };
+        _chkNet.CheckedChanged += (_, _) => { s.ShowNetwork = _chkNet.Checked; UpdatePreview(); };
+        _leftPanel.Controls.AddRange(new Control[] { _chkCpu, _chkGpu, _chkRam, _chkClocks, _chkFans, _chkNames, _chkDisk, _chkNet });
 
-        // --- Right: placed elements + device info ---
-        AddSectionLabel(_rightPanel, "Elementos en pantalla");
+        // --- Right: elements, properties, design, diagnostics (scrollable) ---
+        int y = 8;
+        AddGroupHeader(_rightPanel, "Elementos en pantalla", y);
+        y += 26;
         _placedList = new ListBox
         {
-            Location = new Point(8, 34),
-            Size = new Size(414, 142),
+            Location = new Point(8, y),
+            Size = new Size(396, 104),
             BackColor = Color.FromArgb(24, 24, 34),
             ForeColor = Color.White,
             BorderStyle = BorderStyle.FixedSingle,
         };
         _placedList.SelectedIndexChanged += (_, _) => LoadSelectedPlaced();
         _rightPanel.Controls.Add(_placedList);
+        y += 112;
 
-        int y = 184;
         AddRightLabel("X:", 12, y);
-        _placedX = MakeNum(60, y, -1, 9999, 0);
-        AddRightLabel("Y:", 170, y);
-        _placedY = MakeNum(215, y, -1, 9999, 0);
+        _placedX = MakeNum(52, y, -1, 9999, 0);
+        AddRightLabel("Y:", 130, y);
+        _placedY = MakeNum(170, y, -1, 9999, 0);
+        AddRightLabel("Tamaño:", 250, y);
+        _placedSize = MakeNum(310, y, 0, 200, 0);
         _placedX.ValueChanged += (_, _) => UpdateSelectedPlaced();
         _placedY.ValueChanged += (_, _) => UpdateSelectedPlaced();
-        _rightPanel.Controls.AddRange(new Control[] { _placedX, _placedY });
+        _placedSize.ValueChanged += (_, _) => UpdateSelectedPlaced();
+        _rightPanel.Controls.AddRange(new Control[] { _placedX, _placedY, _placedSize });
+        y += 32;
 
-        var btnRemove = MakeButton("Quitar", 310, y, 110, 26);
-        btnRemove.Click += (_, _) => RemoveSelectedPlaced();
-        _rightPanel.Controls.Add(btnRemove);
-        y += 36;
-
-        // --- Vendor-style per-element properties: editable title + show/hide ---
         AddRightLabel("Título:", 12, y);
-        y += 22;
         _placedTitle = new TextBox
         {
-            Location = new Point(8, y),
-            Size = new Size(414, 24),
+            Location = new Point(130, y),
+            Size = new Size(274, 24),
             BackColor = Color.FromArgb(24, 24, 34),
             ForeColor = Color.White,
             BorderStyle = BorderStyle.FixedSingle,
@@ -575,7 +555,8 @@ public class ConfigForm : Form
             Size = new Size(90, 22),
             ForeColor = Color.White,
             Checked = true,
-        };        _titleShowNo = new RadioButton
+        };
+        _titleShowNo = new RadioButton
         {
             Text = "Ocultar",
             Location = new Point(240, y - 3),
@@ -587,37 +568,66 @@ public class ConfigForm : Form
         _rightPanel.Controls.AddRange(new Control[] { _titleShowYes, _titleShowNo });
         y += 30;
 
-        // --- Widget type: text (default), progress bar or circular gauge ---
         AddRightLabel("Widget:", 12, y);
         _placedWidget = new ComboBox
         {
             Location = new Point(130, y - 3),
-            Size = new Size(280, 24),
+            Size = new Size(170, 24),
             DropDownStyle = ComboBoxStyle.DropDownList,
             BackColor = Color.FromArgb(24, 24, 34),
             ForeColor = Color.White,
         };
         _placedWidget.Items.AddRange(new object[] { "Texto", "Barra de progreso", "Gauge circular" });
         _placedWidget.SelectedIndexChanged += (_, _) => UpdateSelectedPlaced();
-        _rightPanel.Controls.Add(_placedWidget);
-        y += 34;
-
-        // --- Per-element font size (0 = auto) and colour, like the vendor apps ---
-        AddRightLabel("Tamaño:", 12, y);
-        _placedSize = MakeNum(130, y - 3, 0, 200, 0);
-        _placedSize.ValueChanged += (_, _) => UpdateSelectedPlaced();
-        AddRightLabel("Color:", 240, y);
-        _placedColor = MakeButton("", 300, y - 4, 110, 26);
+        AddRightLabel("Color:", 310, y);
+        _placedColor = MakeButton("", 360, y - 4, 44, 26);
         _placedColor.Click += (_, _) => PickPlacedColor();
-        _rightPanel.Controls.AddRange(new Control[] { _placedSize, _placedColor });
+        _rightPanel.Controls.AddRange(new Control[] { _placedWidget, _placedColor });
         y += 34;
 
-        // --- Layout: free positions vs ID-COOLING round window ---
+        var btnRemove = MakeButton("Quitar elemento", 8, y, 150, 26);
+        btnRemove.Click += (_, _) => RemoveSelectedPlaced();
+        _rightPanel.Controls.Add(btnRemove);
+        y += 38;
+
+        AddGroupHeader(_rightPanel, "Posiciones del texto", y);
+        y += 26;
+
+        AddRightLabel("Título X:", 12, y);
+        _titleX = MakeNum(130, y, -1, 9999, s.TitleX);
+        AddRightLabel("Y:", 240, y);
+        _titleY = MakeNum(275, y, -1, 9999, s.TitleY);
+        _titleX.ValueChanged += (_, _) => s.TitleX = (int)_titleX.Value;
+        _titleY.ValueChanged += (_, _) => s.TitleY = (int)_titleY.Value;
+        _rightPanel.Controls.AddRange(new Control[] { _titleX, _titleY });
+        y += 32;
+
+        AddRightLabel("Sensores X:", 12, y);
+        _sensorX = MakeNum(130, y, -1, 9999, s.SensorX);
+        AddRightLabel("Y:", 240, y);
+        _sensorY = MakeNum(275, y, -1, 9999, s.SensorY);
+        _sensorX.ValueChanged += (_, _) => s.SensorX = (int)_sensorX.Value;
+        _sensorY.ValueChanged += (_, _) => s.SensorY = (int)_sensorY.Value;
+        _rightPanel.Controls.AddRange(new Control[] { _sensorX, _sensorY });
+        y += 32;
+
+        AddRightLabel("Reloj X:", 12, y);
+        _clockX = MakeNum(130, y, -1, 9999, s.ClockX);
+        AddRightLabel("Y:", 240, y);
+        _clockY = MakeNum(275, y, -1, 9999, s.ClockY);
+        _clockX.ValueChanged += (_, _) => s.ClockX = (int)_clockX.Value;
+        _clockY.ValueChanged += (_, _) => s.ClockY = (int)_clockY.Value;
+        _rightPanel.Controls.AddRange(new Control[] { _clockX, _clockY });
+        y += 38;
+
+        AddGroupHeader(_rightPanel, "Diseño", y);
+        y += 26;
+
         AddRightLabel("Ventana:", 12, y);
         _layout = new ComboBox
         {
             Location = new Point(130, y - 3),
-            Size = new Size(280, 24),
+            Size = new Size(270, 24),
             DropDownStyle = ComboBoxStyle.DropDownList,
             BackColor = Color.FromArgb(24, 24, 34),
             ForeColor = Color.White,
@@ -626,25 +636,15 @@ public class ConfigForm : Form
         _layout.SelectedIndex = s.Layout == "round" ? 1 : 0;
         _layout.SelectedIndexChanged += (_, _) => { s.Layout = _layout.SelectedIndex == 1 ? "round" : "free"; UpdatePreview(); };
         _rightPanel.Controls.Add(_layout);
-        y += 34;
+        y += 38;
 
-        var hint = new Label
-        {
-            Text = "Arrastrá una medición desde la izquierda sobre el preview.\nElegí una de la lista para editar título, posición u ocultarla.",
-            Location = new Point(12, y),
-            Size = new Size(410, 44),
-            Font = new Font("Segoe UI", 8),
-            ForeColor = Color.Gray,
-        };
-        _rightPanel.Controls.Add(hint);
-        y += 54;
+        AddGroupHeader(_rightPanel, "Dispositivo", y);
+        y += 26;
 
-        AddRightLabel("Dispositivo:", 12, y);
-        y += 24;
         _deviceInfo = new TextBox
         {
             Location = new Point(8, y),
-            Size = new Size(414, 150),
+            Size = new Size(396, 120),
             Multiline = true,
             ReadOnly = true,
             BackColor = Color.FromArgb(24, 24, 34),
@@ -937,14 +937,15 @@ public class ConfigForm : Form
         };
     }
 
-    private CheckBox MakeCheck(string text, int x, int y, bool isChecked)
+    private CheckBox MakeCheck(string text, int x, int y, bool isChecked, int width = 220)
     {
-        return new CheckBox { Text = text, Location = new Point(x, y), Size = new Size(220, 20), Checked = isChecked, ForeColor = Color.White };
+        return new CheckBox { Text = text, Location = new Point(x, y), Size = new Size(width, 20), Checked = isChecked, ForeColor = Color.White };
     }
 
     private void AddRightLabel(string text, int x = 12, int y = 0)
     {
-        var lbl = new Label { Text = text, Location = new Point(x, y + 3), Size = new Size(115, 20), ForeColor = Color.FromArgb(200, 200, 210) };
+        // AutoSize: short labels ("Y:", "Tamaño:") no longer overlap the next control.
+        var lbl = new Label { Text = text, Location = new Point(x, y + 3), AutoSize = true, ForeColor = Color.FromArgb(200, 200, 210) };
         _rightPanel.Controls.Add(lbl);
     }
 
@@ -1316,7 +1317,7 @@ public class ConfigForm : Form
 
             // In the Sensor section always show the sample block, even in image mode,
             // so the checkboxes and position fields have a visible effect in the preview.
-            bool showSampleSensors = settings.Mode == "sensors" || settings.Mode == "combined" || _section == "sensor";
+            bool showSampleSensors = settings.Mode == "sensors" || settings.Mode == "combined" || _section == "device";
             string? sensorText = showSampleSensors
                 ? Measurements.Sample().ToDisplayString(settings.ShowCpu, settings.ShowGpu, settings.ShowRam,
                     settings.ShowClocks, settings.ShowFans, settings.ShowNames, settings.ShowDisk, settings.ShowNetwork)
@@ -1325,7 +1326,7 @@ public class ConfigForm : Form
             var overlay = Measurements.BuildOverlay(settings.Elements, Measurements.Sample(), settings.Layout, w, h);
             if (overlay.Count > 0) sensorText = null;
             Bitmap newImg;
-            using (var frame = FrameRenderer.RenderBitmap(w, h, $"PREVIEW rot={rot}", viewRot, bg, sensorText,
+            using (var frame = FrameRenderer.RenderBitmap(w, h, "PANELKIT", viewRot, bg, sensorText,
                 settings.TitleX, settings.TitleY, settings.SensorX, settings.SensorY, settings.ClockX, settings.ClockY,
                 overlay.Count > 0 ? overlay : null, round, settings.Fit))
                 newImg = ToGdi(frame);
@@ -1349,6 +1350,7 @@ public class ConfigForm : Form
             _preview.Refresh();
 
             if (_deviceInfo != null) _deviceInfo.Text = BuildDiagnostics();
+            _liveDirty = true;
         }
         catch (Exception ex)
         {
@@ -1360,6 +1362,9 @@ public class ConfigForm : Form
 
     protected override void OnFormClosed(FormClosedEventArgs e)
     {
+        _liveTimer.Dispose();
+        // Unsaved edits are dropped: panels go back to the loaded (or just saved) config.
+        PanelRunner.SetLive(null, null);
         _bgCache?.Dispose();
         foreach (var t in _thumbs.Values) t?.Dispose();
         _preview.Image?.Dispose();

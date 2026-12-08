@@ -16,7 +16,7 @@ public static class FrameRenderer
         using var bmp = RenderBitmap(width, height, title, rotationDeg, background, sensorText,
             titleX, titleY, sensorX, sensorY, clockX, clockY, overlay, roundFrame, fit);
         using var img = SKImage.FromBitmap(bmp);
-        using var data = img.Encode(SKEncodedImageFormat.Jpeg, 85);
+        using var data = img.Encode(SKEncodedImageFormat.Jpeg, 80);
         return data.ToArray();
     }
 
@@ -93,22 +93,19 @@ public static class FrameRenderer
                 int cx = clockX >= 0 ? clockX : 24;
                 int cy = clockY >= 0 ? clockY : Math.Max(80, height / 4);
 
+                // Each piece sits at the position the editor labels it with (title / clock / sensors).
                 p2.Color = SKColors.White;
-                using (var f = new SKFont(SKTypeface.Default, Math.Max(24, width / 16)))
-                    c.DrawText("PANELKIT", tx, ty, SKTextAlign.Left, f, p2);
+                if (!string.IsNullOrEmpty(title))
+                    using (var f = new SKFont(SKTypeface.Default, Math.Max(24, width / 16)))
+                        c.DrawText(title, tx, ty, SKTextAlign.Left, f, p2);
 
-                p2.Color = SKColors.White;
                 using (var f = new SKFont(SKTypeface.Default, Math.Max(18, width / 24)))
-                    c.DrawText(title, cx, cy, SKTextAlign.Left, f, p2);
-
-                p2.Color = SKColors.White;
-                using (var f = new SKFont(SKTypeface.Default, Math.Max(16, width / 32)))
-                    c.DrawText(DateTime.Now.ToString("HH:mm:ss"), sx, sy, SKTextAlign.Left, f, p2);
+                    c.DrawText(DateTime.Now.ToString("HH:mm:ss"), cx, cy, SKTextAlign.Left, f, p2);
 
                 if (!string.IsNullOrEmpty(sensorText))
                 {
                     p2.Color = new SKColor(100, 255, 100);
-                    int y = sy + Math.Max(20, width / 30);
+                    int y = sy;
                     using var f = new SKFont(SKTypeface.Default, Math.Max(14, width / 40));
                     foreach (var line in sensorText!.Split('\n'))
                     {

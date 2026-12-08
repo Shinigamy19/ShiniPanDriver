@@ -243,4 +243,19 @@ public class MeasurementTests
         Assert.Equal("#FF0000", overlay[0].color);
         Assert.Equal(30f, overlay[0].size);
     }
+
+    [Fact]
+    public void Needs_OnlyPollsHardwareTheElementsUse()
+    {
+        var clockOnly = new PanelSettings { Mode = "image", Elements = { new() { Id = "time" }, new() { Id = "weather" } } };
+        Assert.False(PanelKit.PanelRunner.Needs(clockOnly).Any);
+
+        var mixed = new PanelSettings { Mode = "image", Elements = { new() { Id = "gpuTemp" }, new() { Id = "cpuFan" } } };
+        var n = PanelKit.PanelRunner.Needs(mixed);
+        Assert.True(n.Gpu && n.Motherboard);
+        Assert.False(n.Cpu || n.Memory || n.Network);
+
+        var disabled = new PanelSettings { Enabled = false, Mode = "sensors" };
+        Assert.False(PanelKit.PanelRunner.Needs(disabled).Any);
+    }
 }

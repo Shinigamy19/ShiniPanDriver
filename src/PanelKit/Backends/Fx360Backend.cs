@@ -20,6 +20,8 @@ public sealed class Fx360Backend : IPanelBackend
     private Thread? _worker;
     private readonly System.Collections.Concurrent.ConcurrentQueue<byte[]> _queue = new();
     private volatile bool _running;
+    // Wakes the sender only when a frame arrives (was a 5 ms polling loop).
+    private readonly AutoResetEvent _signal = new(false);
 
     public string Name => "FX360/HID";
     public int Width => 240;
@@ -68,6 +70,7 @@ public sealed class Fx360Backend : IPanelBackend
     {
         while (_queue.Count > 0) _queue.TryDequeue(out _);
         _queue.Enqueue(jpeg);
+        _signal.Set();
     }
 
     private void WorkerLoop()
@@ -79,7 +82,7 @@ public sealed class Fx360Backend : IPanelBackend
                 try { SendImage(jpeg); }
                 catch (Exception ex) { Console.WriteLine("[FX360] send err: " + ex.Message); }
             }
-            else Thread.Sleep(5);
+            else _signal.WaitOne(1000);
         }
     }
 
@@ -101,6 +104,7 @@ public sealed class Fx360Backend : IPanelBackend
     public void Close()
     {
         _running = false;
+        _signal.Set();
         try { _worker?.Join(2000); } catch { }
         try { _stream?.Write(Fx360Frame.DisReport(), 0, Fx360Frame.ReportSize); } catch { }
         try { _stream?.Close(); _stream?.Dispose(); } catch { }

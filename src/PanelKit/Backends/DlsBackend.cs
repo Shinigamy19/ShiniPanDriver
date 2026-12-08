@@ -23,6 +23,8 @@ public sealed class DlsBackend : IPanelBackend
     private Thread? _worker;
     private readonly System.Collections.Concurrent.ConcurrentQueue<byte[]> _queue = new();
     private volatile bool _running;
+    // Wakes the sender only when a frame arrives (was a 5 ms polling loop).
+    private readonly AutoResetEvent _signal = new(false);
     private bool _switched;
     private int _width = 462;
     private int _height = 1920;
@@ -144,6 +146,7 @@ public sealed class DlsBackend : IPanelBackend
         // keep only latest
         while (_queue.Count > 0) _queue.TryDequeue(out _);
         _queue.Enqueue(jpeg);
+        _signal.Set();
     }
 
     private void WorkerLoop()
@@ -163,7 +166,7 @@ public sealed class DlsBackend : IPanelBackend
                 }
                 catch (Exception ex) { Console.WriteLine("[DLS] send err: " + ex.Message); }
             }
-            else Thread.Sleep(5);
+            else _signal.WaitOne(1000);
         }
     }
 
@@ -175,6 +178,7 @@ public sealed class DlsBackend : IPanelBackend
     public void Close()
     {
         _running = false;
+        _signal.Set();
         try { _worker?.Join(2000); } catch { }
         try { Invoke("CloseSerialPort"); } catch { }
     }

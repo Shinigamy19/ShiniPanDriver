@@ -68,6 +68,16 @@ public class SensorSnapshot
     public override string ToString() => ToDisplayString();
 }
 
+/// <summary>LHM hardware groups to poll; anything off is never opened or updated.</summary>
+public class SensorNeeds
+{
+    public bool Cpu, Gpu, Memory, Motherboard, Network;
+    public bool Any => Cpu || Gpu || Memory || Motherboard || Network;
+    public override string ToString() =>
+        Any ? string.Join(",", new[] { Cpu ? "cpu" : null, Gpu ? "gpu" : null, Memory ? "ram" : null, Motherboard ? "fans" : null, Network ? "net" : null }.Where(x => x != null))
+            : "none (LHM not loaded)";
+}
+
 public class SensorReader : IDisposable
 {
     private readonly Computer _computer;
@@ -75,17 +85,23 @@ public class SensorReader : IDisposable
     private readonly float _ramTotalGb;
     private readonly string _systemDrive = Path.GetPathRoot(Environment.SystemDirectory) ?? "C:\\";
 
-    public SensorReader()
+    private readonly bool _useLhm;
+
+    public SensorReader() : this(new SensorNeeds { Cpu = true, Gpu = true, Memory = true, Motherboard = true, Network = true }) { }
+
+    public SensorReader(SensorNeeds needs)
     {
+        _useLhm = needs.Any;
         _computer = new Computer
         {
-            IsCpuEnabled = true,
-            IsGpuEnabled = true,
-            IsMemoryEnabled = true,
-            IsMotherboardEnabled = true,
+            IsCpuEnabled = needs.Cpu,
+            IsGpuEnabled = needs.Gpu,
+            IsMemoryEnabled = needs.Memory,
+            // Super I/O probing is costly ring-0 port I/O: only when a fan value is shown.
+            IsMotherboardEnabled = needs.Motherboard,
             // Storage off: SMART polling is the slowest LHM probe; disk usage comes from DriveInfo instead.
             IsStorageEnabled = false,
-            IsNetworkEnabled = true,
+            IsNetworkEnabled = needs.Network,
         };
         try { _ramTotalGb = new Microsoft.VisualBasic.Devices.ComputerInfo().TotalPhysicalMemory / (1024f * 1024f * 1024f); }
         catch { _ramTotalGb = 0; }
@@ -93,6 +109,7 @@ public class SensorReader : IDisposable
 
     public void Open()
     {
+        if (!_useLhm) return;
         try { _computer.Open(); _opened = true; }
         catch { _opened = false; }
     }
@@ -100,8 +117,8 @@ public class SensorReader : IDisposable
     public SensorSnapshot Read()
     {
         var snap = new SensorSnapshot();
-        if (!_opened) { try { _computer.Open(); _opened = true; } catch { } }
-        try
+        if (_useLhm && !_opened) { try { _computer.Open(); _opened = true; } catch { } }
+        if (_opened) try
         {
             bool hasDiscreteGpu = _computer.Hardware.Any(h => h.HardwareType == HardwareType.GpuNvidia || h.HardwareType == HardwareType.GpuAmd);
             float ramAvail = 0;
@@ -212,6 +229,6 @@ public class SensorReader : IDisposable
 
     public void Dispose()
     {
-        try { _computer.Close(); } catch { }
+        if (_opened) try { _computer.Close(); } catch { }
     }
 }

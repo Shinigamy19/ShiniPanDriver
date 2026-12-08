@@ -16,25 +16,50 @@ namespace PanelKit;
 public class BackendState : IDisposable
 {
     public IPanelBackend Backend { get; }
-    public PanelSettings Settings { get; }
+    public PanelSettings Settings { get; private set; }
+    /// <summary>The settings the run started with; restored when the editor closes without saving.</summary>
+    public PanelSettings Original { get; }
+    public bool IsTx { get; }
     public SKBitmap? Background { get; private set; }
     public GifPlayer? GifPlayer { get; private set; }
 
-    private readonly string[] _slides;
+    private string[] _slides;
     private int _slideIdx = -1;
     private DateTime _nextSlide = DateTime.MinValue;
     public DateTime NextFrame = DateTime.MinValue;
+    // Last pushed frame: unchanged content is re-sent as-is instead of re-rendered.
+    public string? LastKey;
+    public byte[]? LastJpeg;
+    public DateTime LastPush = DateTime.MinValue;
 
-    public BackendState(IPanelBackend backend, PanelSettings settings, Action<string> log)
+    public BackendState(IPanelBackend backend, PanelSettings settings, bool isTx, Action<string> log)
     {
         Backend = backend;
-        Settings = settings;
+        Settings = Original = settings;
+        IsTx = isTx;
         _slides = Media.ListImages(settings.ImageFolder);
-        if (settings.Image != null)
-        {
-            try { (Background, GifPlayer) = Media.Load(settings.Image, backend.Width, backend.Height); }
-            catch (Exception ex) { log($"[{backend.Name}] media load failed: {ex.Message}"); }
-        }
+        LoadMedia(log);
+    }
+
+    private void LoadMedia(Action<string> log)
+    {
+        Background?.Dispose(); Background = null;
+        GifPlayer?.Dispose(); GifPlayer = null;
+        if (Settings.Image == null) return;
+        try { (Background, GifPlayer) = Media.Load(Settings.Image, Backend.Width, Backend.Height); }
+        catch (Exception ex) { log($"[{Backend.Name}] media load failed: {ex.Message}"); }
+    }
+
+    /// <summary>Swaps in edited settings; media is reloaded only when its path changed.</summary>
+    public void Apply(PanelSettings s, Action<string> log)
+    {
+        var prev = Settings;
+        Settings = s;
+        if (s.ImageFolder != prev.ImageFolder) { _slides = Media.ListImages(s.ImageFolder); _slideIdx = -1; _nextSlide = DateTime.MinValue; }
+        if (s.Image != prev.Image) { LoadMedia(log); _nextSlide = DateTime.MinValue; }
+        if (s.Brightness != prev.Brightness) try { Backend.SetBrightness(s.Brightness); } catch { }
+        LastKey = null;
+        NextFrame = DateTime.MinValue;
     }
 
     public SKBitmap? GetCurrentBackground()
@@ -135,32 +160,72 @@ public static class PanelRunner
     /// <summary>Hardware sensors change slowly; polling them per frame only burns CPU.</summary>
     private static readonly TimeSpan SensorInterval = TimeSpan.FromSeconds(1);
 
+    /// <summary>Panels drop to standby without traffic; an unchanged frame is re-sent this often.</summary>
+    private static readonly TimeSpan KeepAlive = TimeSpan.FromSeconds(1);
+
+    // Editor's unsaved settings, shown live on the panels; null = use the loaded config.
+    // The editor publishes a private copy, so the render thread never sees a half-edited object.
+    private static PanelSettings? _liveTx, _liveFx;
+    private static readonly AutoResetEvent LiveChanged = new(false);
+
+    public static void SetLive(PanelSettings? tx, PanelSettings? fx)
+    {
+        Volatile.Write(ref _liveTx, tx);
+        Volatile.Write(ref _liveFx, fx);
+        LiveChanged.Set();
+    }
+
+    /// <summary>Which LHM hardware groups the configured panels actually read.</summary>
+    public static SensorNeeds Needs(params PanelSettings[] panels)
+    {
+        var n = new SensorNeeds();
+        foreach (var s in panels)
+        {
+            if (!s.Enabled) continue;
+            if (s.Mode == "sensors" || s.Mode == "combined")
+            {
+                n.Cpu |= s.ShowCpu; n.Gpu |= s.ShowGpu; n.Memory |= s.ShowRam;
+                n.Motherboard |= s.ShowFans && s.ShowCpu; n.Network |= s.ShowNetwork;
+            }
+            foreach (var e in s.Elements)
+            {
+                if (e.Id == "cpuFan") n.Motherboard = true;
+                else if (e.Id.StartsWith("cpu")) n.Cpu = true;
+                else if (e.Id.StartsWith("gpu")) n.Gpu = true;
+                else if (e.Id == "ramUsage") n.Memory = true;
+                else if (e.Id == "netSpeed") n.Network = true;
+            }
+        }
+        return n;
+    }
+
     public static void Run(AppConfig cfg, CancellationToken ct, Action<string>? log = null)
     {
         log ??= _ => { };
 
-        bool UsesSensors(PanelSettings s) => s.Enabled && (s.Mode == "sensors" || s.Mode == "combined" || s.Elements.Count > 0);
+        bool UsesSensors(PanelSettings s) => s.Enabled && (s.Mode == "sensors" || s.Mode == "combined" || s.Elements.Any(e => e.Id != "time" && e.Id != "date" && e.Id != "weather"));
         bool UsesWeather(PanelSettings s) => s.Enabled && s.Elements.Any(e => e.Id == "weather");
 
         SensorReader? sensors = null;
         if (UsesSensors(cfg.Tx) || UsesSensors(cfg.Fx))
         {
-            sensors = new SensorReader();
+            var needs = Needs(cfg.Tx, cfg.Fx);
+            sensors = new SensorReader(needs);
             sensors.Open();
-            log("[runner] sensor reader opened");
+            log($"[runner] sensors: {needs}");
         }
 
         var states = new List<BackendState>();
         if (cfg.Tx.Enabled)
         {
             var b = new DlsBackend(@"C:\Users\erosd\AppData\Local\Vmax\bin\Release", cfg.Tx.Port ?? "COM8");
-            if (b.Open()) { b.SetBrightness(cfg.Tx.Brightness); states.Add(new BackendState(b, cfg.Tx, log)); log($"TX916 opened ({b.Width}x{b.Height}) @ {cfg.Tx.Fps} fps"); }
+            if (b.Open()) { b.SetBrightness(cfg.Tx.Brightness); states.Add(new BackendState(b, cfg.Tx, true, log)); log($"TX916 opened ({b.Width}x{b.Height}) @ {cfg.Tx.Fps} fps"); }
             else log("TX916 FAILED to open (Vmax running? COM8 blocked?)");
         }
         if (cfg.Fx.Enabled)
         {
             var b = new Fx360Backend();
-            if (b.Open()) { b.SetBrightness(cfg.Fx.Brightness); states.Add(new BackendState(b, cfg.Fx, log)); log($"FX360 opened (240x240) @ {cfg.Fx.Fps} fps"); }
+            if (b.Open()) { b.SetBrightness(cfg.Fx.Brightness); states.Add(new BackendState(b, cfg.Fx, false, log)); log($"FX360 opened (240x240) @ {cfg.Fx.Fps} fps"); }
             else log("FX360 FAILED to open");
         }
 
@@ -178,7 +243,7 @@ public static class PanelRunner
 
         SensorSnapshot snap = new();
         DateTime nextSensor = DateTime.MinValue;
-        int frameNo = 0;
+        var key = new System.Text.StringBuilder(256);
 
         while (!ct.IsCancellationRequested)
         {
@@ -197,9 +262,10 @@ public static class PanelRunner
             }
             snap.Weather = weatherHolder.Weather;
 
-            string title = $"PANELKIT  frame {frameNo++}";
             foreach (var state in states)
             {
+                var want = (state.IsTx ? Volatile.Read(ref _liveTx) : Volatile.Read(ref _liveFx)) ?? state.Original;
+                if (!ReferenceEquals(want, state.Settings)) state.Apply(want, log);
                 if (now < state.NextFrame) continue;
                 var settings = state.Settings;
                 state.NextFrame = now.AddMilliseconds(1000.0 / Math.Max(1, Math.Min(30, settings.Fps)));
@@ -215,10 +281,30 @@ public static class PanelRunner
                     var overlay = Measurements.BuildOverlay(settings.Elements, snap, settings.Layout, b.Width, b.Height);
                     if (overlay.Count > 0) sensorText = null;
 
-                    var jpeg = FrameRenderer.Render(b.Width, b.Height, title, rot, state.GetCurrentBackground(), sensorText,
-                        settings.TitleX, settings.TitleY, settings.SensorX, settings.SensorY, settings.ClockX, settings.ClockY,
-                        overlay.Count > 0 ? overlay : null, settings.Layout == "round", settings.Fit);
-                    b.PushFrame(jpeg);
+                    bool round = settings.Layout == "round";
+                    var bg = state.GetCurrentBackground();
+
+                    // Everything that can change the picture; the clock chrome only exists outside round mode.
+                    key.Clear().Append(bg == null ? 0 : System.Runtime.CompilerServices.RuntimeHelpers.GetHashCode(bg))
+                        .Append('|').Append(sensorText).Append('|').Append(round ? "" : now.ToString("HH:mm:ss"));
+                    foreach (var o in overlay) key.Append('|').Append(o.text).Append(o.norm.ToString("F2"));
+                    var k = key.ToString();
+
+                    if (k == state.LastKey && state.LastJpeg != null)
+                    {
+                        if (now - state.LastPush < KeepAlive) continue;
+                        b.PushFrame(state.LastJpeg);
+                    }
+                    else
+                    {
+                        var jpeg = FrameRenderer.Render(b.Width, b.Height, "PANELKIT", rot, bg, sensorText,
+                            settings.TitleX, settings.TitleY, settings.SensorX, settings.SensorY, settings.ClockX, settings.ClockY,
+                            overlay.Count > 0 ? overlay : null, round, settings.Fit);
+                        b.PushFrame(jpeg);
+                        state.LastKey = k;
+                        state.LastJpeg = jpeg;
+                    }
+                    state.LastPush = now;
                 }
                 catch (Exception ex) { log($"err ({state.Backend.Name}): {ex.Message}"); }
             }
@@ -226,7 +312,7 @@ public static class PanelRunner
             // Sleep until the next panel is due (never busy-wait).
             var due = states.Min(s => s.NextFrame);
             int wait = (int)(due - DateTime.Now).TotalMilliseconds;
-            if (wait > 0) ct.WaitHandle.WaitOne(wait);
+            if (wait > 0) WaitHandle.WaitAny(new[] { ct.WaitHandle, LiveChanged }, wait);
         }
 
         foreach (var state in states) { try { state.Backend.Close(); } catch { } state.Backend.Dispose(); state.Dispose(); }
