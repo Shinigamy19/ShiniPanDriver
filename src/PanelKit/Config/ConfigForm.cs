@@ -116,7 +116,9 @@ public class ConfigForm : Form
         _fx = _config.Fx ?? new PanelSettings();
 
         Text = "PanelKit - Editor de Pantallas";
-        Size = new Size(1160, 770);
+        // The layout is absolute and designed for a 1160x760 client area: the status
+        // bar spans y=700..760. ClientSize (not Size) keeps it inside the window.
+        ClientSize = new Size(1160, 760);
         FormBorderStyle = FormBorderStyle.FixedSingle;
         MaximizeBox = false;
         StartPosition = FormStartPosition.CenterScreen;
