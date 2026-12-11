@@ -32,6 +32,8 @@ Test runner: dotnet test (xUnit) + manual hardware verification via elevated pro
 - T11 | S1 | inline | DONE — Windows service mode (--service/--install-service/--uninstall-service) (odd/tasks/panelkit.md)
 - T12 | S4 | inline | DONE — vendor-style editor parity: round window, rotate slider, preview fit/zoom/pan, gallery pagination, bar/gauge widgets, weather query, background selector, thumbnail size, animated GIF/video previews. Commits a447754, 2137665, 3e985f5, 4f9a2e7, 6abf766, 33d2a44, 726f5d7, 6940767, 68c02f9
 - T13 | S5 | inline | DONE — UX refactor: Sensor and Device merged into one scrollable Pantalla section; live edits push to both panels on the leading edge and the runner enqueues both frames in one burst. Commits 9122439, eaed153
+- T14 | S4 | inline | DONE — editor shows real sensor values (latest runner snapshot, 1 Hz) and round-layout elements are draggable: layout-based hit test, drag pins X/Y inside the circle (persisted as "pinned"). Commit 4890af6
+- T15 | S1 | inline | DONE — editor window uses ClientSize 1160x760 so the status bar is fully visible. Commit 4262371
 
 ## Log
 
@@ -61,3 +63,5 @@ Test runner: dotnet test (xUnit) + manual hardware verification via elevated pro
 - 2026-12-06: Preview display control: Ajustar / 1:1 / −/+ / % in the status bar (absolute scale, right-drag pan) and Miniaturas −/+ (32-96 px) that rescales the file list and gallery tiles. Harness fixes found two real bugs: tile labels swallowed clicks, and pagination read ClientSize (scrollbar-dependent). Commits 726f5d7, 6940767.
 - 2026-12-06: GIF and video backgrounds animate in the editor preview (GifPlayer kept alive, 80 ms timer repaints only on frame change; video converted in the background). Commit 68c02f9.
 - 2026-12-06: Live edits reach both panels together: leading-edge push in the editor and a single enqueue burst in the runner (both backends already transmit on their own worker threads). Commit eaed153.
+- 2026-12-11: Editor status bar was clipped: the form used Size 1160x770 (outer) while the absolute layout needs a 1160x760 client area, so the third status line fell outside. ClientSize fixes it; harness LAYOUT TEST added. Commit 4262371.
+- 2026-12-11: Preview realism and round dragging: the editor now uses the running loop's latest snapshot (published at 1 Hz with a version counter; sample data only as fallback when stopped), so temperatures are real and bars move. Round layout still spreads elements on the circle but honors pinned X/Y: dragging in the preview pins the element where it is dropped (clamped to the visible circle) and the panel renders it there. Hit testing now uses Measurements.ElementLayout, the same layout the renderer draws (text, bar, gauge; free and round). Harness DRAG and SNAPSHOT tests pass; 42 xUnit tests. Commit 4890af6.
