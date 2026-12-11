@@ -64,6 +64,12 @@ public class PlacedElement
 
     /// <summary>Font size in panel pixels; 0 = automatic (scaled to the panel).</summary>
     [JsonPropertyName("fontSize")] public float FontSize { get; set; }
+
+    /// <summary>
+    /// True once the element was dragged in round layout: its X/Y are then used
+    /// as-is instead of the automatic circle position.
+    /// </summary>
+    [JsonPropertyName("pinned")] public bool Pinned { get; set; }
 }
 
 public class AppConfig

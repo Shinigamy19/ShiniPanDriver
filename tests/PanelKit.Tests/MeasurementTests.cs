@@ -258,4 +258,75 @@ public class MeasurementTests
         var disabled = new PanelSettings { Enabled = false, Mode = "sensors" };
         Assert.False(PanelKit.PanelRunner.Needs(disabled).Any);
     }
+
+    [Fact]
+    public void ElementLayout_RoundSpreadsElementsOnCircle()
+    {
+        var elements = new List<PlacedElement>
+        {
+            new() { Id = "cpuTemp", X = 0, Y = 0 },
+            new() { Id = "gpuTemp", X = 0, Y = 0 },
+        };
+        var items = Measurements.ElementLayout(elements, Measurements.Sample(), "round", 240, 240);
+        Assert.Equal(2, items.Count);
+        // radius = 240 * 0.35 = 84 centred at 120,120: first at 12 o'clock, second at 6.
+        Assert.Equal((120, 36), (items[0].x, items[0].y));
+        Assert.Equal((120, 204), (items[1].x, items[1].y));
+    }
+
+    [Fact]
+    public void ElementLayout_RoundPinnedElementKeepsItsPosition()
+    {
+        var elements = new List<PlacedElement>
+        {
+            new() { Id = "cpuTemp", X = 40, Y = 50, Pinned = true },
+            new() { Id = "gpuTemp", X = 0, Y = 0 },
+        };
+        var items = Measurements.ElementLayout(elements, Measurements.Sample(), "round", 240, 240);
+        Assert.Equal((40, 50), (items[0].x, items[0].y));
+        // The unpinned one keeps its circle slot (index 1 of 2).
+        Assert.Equal((120, 204), (items[1].x, items[1].y));
+    }
+
+    [Fact]
+    public void ElementLayout_MatchesBuildOverlay()
+    {
+        var elements = new List<PlacedElement>
+        {
+            new() { Id = "cpuTemp", Widget = "bar" },
+            new() { Id = "gpuTemp", Widget = "gauge", Title = "GPU custom" },
+        };
+        var snap = Measurements.Sample();
+        var layout = Measurements.ElementLayout(elements, snap, "round", 240, 240);
+        var overlay = Measurements.BuildOverlay(elements, snap, "round", 240, 240);
+        Assert.Equal(layout.Count, overlay.Count);
+        for (int i = 0; i < layout.Count; i++)
+        {
+            Assert.Equal(layout[i].text, overlay[i].text);
+            Assert.Equal(layout[i].x, overlay[i].x);
+            Assert.Equal(layout[i].y, overlay[i].y);
+            Assert.Equal(layout[i].widget, overlay[i].widget);
+            Assert.Equal(layout[i].norm, overlay[i].norm);
+        }
+    }
+
+    [Fact]
+    public void PlacedElement_Pinned_Serializes()
+    {
+        var cfg = new AppConfig();
+        cfg.Fx.Elements.Add(new PlacedElement { Id = "cpuTemp", X = 7, Y = 9, Pinned = true });
+        var path = Path.Combine(Path.GetTempPath(), $"panelkit_test_{System.Guid.NewGuid():N}.json");
+        try
+        {
+            cfg.Save(path);
+            var loaded = AppConfig.Load(path);
+            Assert.True(loaded.Fx.Elements[0].Pinned);
+            Assert.Equal(7, loaded.Fx.Elements[0].X);
+            Assert.Equal(9, loaded.Fx.Elements[0].Y);
+        }
+        finally
+        {
+            if (File.Exists(path)) File.Delete(path);
+        }
+    }
 }

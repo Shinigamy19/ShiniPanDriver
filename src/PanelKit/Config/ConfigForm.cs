@@ -71,6 +71,7 @@ public class ConfigForm : Form
     // Animated preview (GIF / video): one player plus a timer that repaints on frame change.
     private GifPlayer? _previewGif;
     private SKBitmap? _lastAnimFrame;
+    private int _lastSnapVersion;
     private readonly System.Windows.Forms.Timer _animTimer = new() { Interval = 80 };
     private readonly Dictionary<string, Image?> _thumbs = new(StringComparer.OrdinalIgnoreCase);
 
@@ -199,15 +200,29 @@ public class ConfigForm : Form
         };
         _liveTimer.Start();
 
-        // Animated preview: repaint only when the GIF/video player produced a new frame.
+        // Animated preview: repaint on a new GIF/video frame or fresh sensor values.
         _animTimer.Tick += (_, _) =>
         {
-            if (_previewGif == null) return;
-            var frame = _previewGif.GetCurrentFrame();
-            if (ReferenceEquals(frame, _lastAnimFrame)) return;
-            _lastAnimFrame = frame;
-            UpdatePreview(pushLive: false);
+            bool repaint = false;
+            int snapVersion = PanelRunner.SnapshotVersion;
+            if (snapVersion != _lastSnapVersion)
+            {
+                _lastSnapVersion = snapVersion;
+                repaint = true;
+            }
+            if (_previewGif != null)
+            {
+                var frame = _previewGif.GetCurrentFrame();
+                if (!ReferenceEquals(frame, _lastAnimFrame))
+                {
+                    _lastAnimFrame = frame;
+                    repaint = true;
+                }
+            }
+            if (repaint) UpdatePreview(pushLive: false);
         };
+        // Always ticking: the same timer refreshes real sensor values even with a static background.
+        _animTimer.Start();
 
         SetSection("media");
         UpdatePreview();
@@ -1238,7 +1253,7 @@ public class ConfigForm : Form
 
     private void StopPreviewAnimation()
     {
-        _animTimer.Stop();
+        // The timer keeps running: it also refreshes real sensor values on a static background.
         _previewGif?.Dispose();
         _previewGif = null;
         _lastAnimFrame = null;
@@ -1358,14 +1373,16 @@ public class ConfigForm : Form
         }
         if (e.Button != MouseButtons.Left) return;
 
-        // Placed elements take priority (hit test in image coords)
+        // Placed elements take priority (hit test in image coords against the drawn anchor)
         var (ix, iy) = PictureBoxToImage(e.X, e.Y);
-        int hit = FindPlacedElementAt(ix, iy);
+        int hit = FindPlacedElementAt(ix, iy, out int anchorX, out int anchorY);
         if (hit >= 0)
         {
             _dragPlacedIndex = hit;
-            _dragOffsetX = e.X - (int)(Cur.Elements[hit].X * PreviewScale() + PreviewOffset().offX);
-            _dragOffsetY = e.Y - (int)(Cur.Elements[hit].Y * PreviewScale() + PreviewOffset().offY);
+            double dScale = PreviewScale();
+            var (dOffX, dOffY) = PreviewOffset();
+            _dragOffsetX = e.X - (int)(anchorX * dScale + dOffX);
+            _dragOffsetY = e.Y - (int)(anchorY * dScale + dOffY);
             return;
         }
 
@@ -1447,14 +1464,47 @@ public class ConfigForm : Form
         SetZoom(PreviewScale() * (e.Delta > 0 ? 1.1 : 1 / 1.1));
     }
 
-    private int FindPlacedElementAt(int ix, int iy)
+    /// <summary>
+    /// Hit test in image coordinates against what is actually drawn (round layout
+    /// spreads elements on a circle, ignoring stored X/Y), approximating each
+    /// widget's real extent. Returns the topmost match and its drawn anchor.
+    /// </summary>
+    private int FindPlacedElementAt(int ix, int iy, out int anchorX, out int anchorY)
     {
-        var s = Cur;
-        for (int i = s.Elements.Count - 1; i >= 0; i--)
+        anchorX = anchorY = 0;
+        var (w, h) = GetPanelSize();
+        bool round = Cur.Layout == "round";
+        var snap = PanelRunner.LatestSnapshot ?? Measurements.Sample();
+        var items = Measurements.ElementLayout(Cur.Elements, snap, Cur.Layout, w, h);
+        for (int i = items.Count - 1; i >= 0; i--)
         {
-            var e = s.Elements[i];
-            if (Math.Abs(ix - e.X) <= 70 && Math.Abs(iy - e.Y) <= 24)
-                return i;
+            var it = items[i];
+            float fs = it.e.FontSize > 0 ? it.e.FontSize
+                : round ? Math.Max(13f, Math.Min(w, h) / 18f) : Math.Max(16, w / 30);
+            float trackW = Math.Max(80, fs * 7);
+            float textW = Math.Max(20, it.text.Length * fs * 0.55f);
+            bool hit;
+            if (it.widget == "gauge")
+            {
+                float r = Math.Max(26, fs * 2.2f);
+                hit = Math.Abs(ix - it.x) <= r && Math.Abs(iy - it.y) <= r;
+            }
+            else if (it.widget == "bar")
+            {
+                hit = round
+                    ? Math.Abs(ix - it.x) <= trackW / 2 + 6 && iy >= it.y - fs && iy <= it.y + fs
+                    : ix >= it.x - 6 && ix <= it.x + trackW + 6 && iy >= it.y - fs && iy <= it.y + fs;
+            }
+            else
+            {
+                hit = round
+                    ? Math.Abs(ix - it.x) <= textW / 2 + 4 && Math.Abs(iy - it.y) <= fs
+                    : ix >= it.x - 4 && ix <= it.x + textW + 4 && Math.Abs(iy - it.y) <= fs;
+            }
+            if (!hit) continue;
+            anchorX = it.x;
+            anchorY = it.y;
+            return Cur.Elements.IndexOf(it.e);
         }
         return -1;
     }
@@ -1471,6 +1521,22 @@ public class ConfigForm : Form
         {
             var (pix, piy) = PictureBoxToImage(e.X - _dragOffsetX, e.Y - _dragOffsetY);
             var el = Cur.Elements[_dragPlacedIndex];
+            if (Cur.Layout == "round")
+            {
+                // Round layout derives positions from the circle: dragging pins the element
+                // where it is dropped (the panel honors the same flag), clamped to the
+                // visible round window so it never lands on the bezel.
+                var (pw, ph) = GetPanelSize();
+                double ccx = pw / 2.0, ccy = ph / 2.0, maxR = Math.Min(pw, ph) * 0.40;
+                double ddx = pix - ccx, ddy = piy - ccy;
+                double dist = Math.Sqrt(ddx * ddx + ddy * ddy);
+                if (dist > maxR)
+                {
+                    pix = (int)Math.Round(ccx + ddx / dist * maxR);
+                    piy = (int)Math.Round(ccy + ddy / dist * maxR);
+                }
+                el.Pinned = true;
+            }
             el.X = pix;
             el.Y = piy;
             if (_placedList != null && _placedList.SelectedIndex == _dragPlacedIndex)
@@ -1542,15 +1608,17 @@ public class ConfigForm : Form
             int effective = settings.Rotation != 0 ? settings.Rotation : hwRot;
             int viewRot = ((effective - hwRot) % 360 + 360) % 360;
 
-            // In the Sensor section always show the sample block, even in image mode,
+            // Real values from the running loop; sample data keeps the preview meaningful when it is stopped.
+            var snap = PanelRunner.LatestSnapshot ?? Measurements.Sample();
+            // In the Sensor section always show the sensor block, even in image mode,
             // so the checkboxes and position fields have a visible effect in the preview.
             bool showSampleSensors = settings.Mode == "sensors" || settings.Mode == "combined" || _section == "device";
             string? sensorText = showSampleSensors
-                ? Measurements.Sample().ToDisplayString(settings.ShowCpu, settings.ShowGpu, settings.ShowRam,
+                ? snap.ToDisplayString(settings.ShowCpu, settings.ShowGpu, settings.ShowRam,
                     settings.ShowClocks, settings.ShowFans, settings.ShowNames, settings.ShowDisk, settings.ShowNetwork)
                 : null;
             bool round = settings.Layout == "round";
-            var overlay = Measurements.BuildOverlay(settings.Elements, Measurements.Sample(), settings.Layout, w, h);
+            var overlay = Measurements.BuildOverlay(settings.Elements, snap, settings.Layout, w, h);
             if (overlay.Count > 0) sensorText = null;
             Bitmap newImg;
             using (var frame = FrameRenderer.RenderBitmap(w, h, "PANELKIT", viewRot, bg, sensorText,

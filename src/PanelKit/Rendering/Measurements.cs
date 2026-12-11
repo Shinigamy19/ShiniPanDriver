@@ -132,17 +132,17 @@ public static class Measurements
     };
 
     /// <summary>
-    /// Builds the text overlay. With <paramref name="layout"/> == "round" the element
-    /// X/Y are ignored and values are spread around a circle (ID-COOLING style);
-    /// otherwise the stored absolute positions are used.
-    /// Each item carries the widget type ("text"/"bar"/"gauge") and the normalized
-    /// 0..1 fraction used by the bar and gauge renderers (0 when not applicable).
+    /// Resolves every placed element with a known measurement to its drawn anchor,
+    /// using exactly the layout <see cref="BuildOverlay"/> draws with (so the editor
+    /// can hit-test what the user actually sees). In round layout an element dragged
+    /// by the user (<see cref="PlacedElement.Pinned"/>) keeps its absolute X/Y; the
+    /// rest are spread around a circle (ID-COOLING style).
     /// </summary>
-    public static List<(string text, int x, int y, string widget, double norm, string? color, float size)> BuildOverlay(
+    public static List<(PlacedElement e, string text, string widget, double norm, int x, int y)> ElementLayout(
         IReadOnlyList<PlacedElement>? elements, SensorSnapshot snap,
         string layout = "free", int width = 0, int height = 0)
     {
-        var result = new List<(string text, int x, int y, string widget, double norm, string? color, float size)>();
+        var result = new List<(PlacedElement e, string text, string widget, double norm, int x, int y)>();
         if (elements == null) return result;
 
         var placed = new List<(PlacedElement e, string text, string widget, double norm)>();
@@ -174,24 +174,45 @@ public static class Measurements
             placed.Add((e, text, widget, norm));
         }
 
-        if (layout == "round" && width > 0 && height > 0 && placed.Count > 0)
+        bool round = layout == "round" && width > 0 && height > 0;
+        double cx = width / 2.0;
+        double cy = height / 2.0;
+        double radius = Math.Min(width, height) * 0.35;
+        int count = placed.Count;
+        for (int i = 0; i < count; i++)
         {
-            double cx = width / 2.0;
-            double cy = height / 2.0;
-            double radius = Math.Min(width, height) * 0.35;
-            int n = placed.Count;
-            for (int i = 0; i < n; i++)
+            var p = placed[i];
+            int x, y;
+            if (round && !p.e.Pinned)
             {
-                double angle = (-90 + i * (360.0 / n)) * Math.PI / 180.0;
-                int x = (int)Math.Round(cx + radius * Math.Cos(angle));
-                int y = (int)Math.Round(cy + radius * Math.Sin(angle));
-                result.Add((placed[i].text, x, y, placed[i].widget, placed[i].norm, placed[i].e.Color, placed[i].e.FontSize));
+                double angle = (-90 + i * (360.0 / count)) * Math.PI / 180.0;
+                x = (int)Math.Round(cx + radius * Math.Cos(angle));
+                y = (int)Math.Round(cy + radius * Math.Sin(angle));
             }
-            return result;
+            else
+            {
+                x = p.e.X;
+                y = p.e.Y;
+            }
+            result.Add((p.e, p.text, p.widget, p.norm, x, y));
         }
+        return result;
+    }
 
-        foreach (var (e, text, widget, norm) in placed)
-            result.Add((text, e.X, e.Y, widget, norm, e.Color, e.FontSize));
+    /// <summary>
+    /// Builds the text overlay. With <paramref name="layout"/> == "round" values are
+    /// spread around a circle (ID-COOLING style) unless pinned by a drag; otherwise
+    /// the stored absolute positions are used.
+    /// Each item carries the widget type ("text"/"bar"/"gauge") and the normalized
+    /// 0..1 fraction used by the bar and gauge renderers (0 when not applicable).
+    /// </summary>
+    public static List<(string text, int x, int y, string widget, double norm, string? color, float size)> BuildOverlay(
+        IReadOnlyList<PlacedElement>? elements, SensorSnapshot snap,
+        string layout = "free", int width = 0, int height = 0)
+    {
+        var result = new List<(string text, int x, int y, string widget, double norm, string? color, float size)>();
+        foreach (var it in ElementLayout(elements, snap, layout, width, height))
+            result.Add((it.text, it.x, it.y, it.widget, it.norm, it.e.Color, it.e.FontSize));
         return result;
     }
 }

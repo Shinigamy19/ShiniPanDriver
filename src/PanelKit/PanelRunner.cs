@@ -168,6 +168,13 @@ public static class PanelRunner
     private static PanelSettings? _liveTx, _liveFx;
     private static readonly AutoResetEvent LiveChanged = new(false);
 
+    // Latest snapshot read by the running loop, so the editor previews real values.
+    // Null while the loop never ran; SnapshotVersion lets the editor repaint only on change.
+    private static SensorSnapshot? _latestSnap;
+    private static int _snapVersion;
+    public static SensorSnapshot? LatestSnapshot => Volatile.Read(ref _latestSnap);
+    public static int SnapshotVersion => Volatile.Read(ref _snapVersion);
+
     public static void SetLive(PanelSettings? tx, PanelSettings? fx)
     {
         Volatile.Write(ref _liveTx, tx);
@@ -248,10 +255,12 @@ public static class PanelRunner
         while (!ct.IsCancellationRequested)
         {
             var now = DateTime.Now;
+            bool freshSensors = false;
             if (sensors != null && now >= nextSensor)
             {
                 snap = sensors.Read();
                 nextSensor = now + SensorInterval;
+                freshSensors = true;
             }
             snap.Time = now;
 
@@ -260,7 +269,15 @@ public static class PanelRunner
                 nextWeather = now.AddMinutes(10);
                 _ = Task.Run(() => Measurements.FetchWeatherAsync(weatherHolder, cfg.Tx.WeatherCity ?? "Buenos Aires", cfg.Tx.WeatherApiKey));
             }
-            snap.Weather = weatherHolder.Weather;
+            var weather = weatherHolder.Weather;
+            bool freshWeather = !ReferenceEquals(snap.Weather, weather);
+            snap.Weather = weather;
+            if (freshSensors || freshWeather)
+            {
+                // Publish only once the snapshot is complete; readers take the reference.
+                Volatile.Write(ref _latestSnap, snap);
+                Interlocked.Increment(ref _snapVersion);
+            }
 
             // Render every due frame first, then hand them to the backends in one
             // burst: both panels start transmitting together instead of one
