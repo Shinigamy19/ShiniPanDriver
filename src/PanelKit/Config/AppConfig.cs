@@ -30,6 +30,9 @@ public class PanelSettings
     [JsonPropertyName("showNames")] public bool ShowNames { get; set; } = true;
     [JsonPropertyName("showDisk")] public bool ShowDisk { get; set; } = true;
     [JsonPropertyName("showNetwork")] public bool ShowNetwork { get; set; } = true;
+    // Fixed chrome of the free layout (title text and HH:mm:ss clock)
+    [JsonPropertyName("showTitle")] public bool ShowTitle { get; set; } = true;
+    [JsonPropertyName("showClock")] public bool ShowClock { get; set; } = true;
     // Element positions (-1 = auto/default)
     [JsonPropertyName("titleX")] public int TitleX { get; set; } = -1;
     [JsonPropertyName("titleY")] public int TitleY { get; set; } = -1;

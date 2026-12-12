@@ -11,10 +11,10 @@ public static class FrameRenderer
     public static byte[] Render(int width, int height, string title = "PANELKIT", int rotationDeg = 0, SKBitmap? background = null, string? sensorText = null,
         int titleX = -1, int titleY = -1, int sensorX = -1, int sensorY = -1, int clockX = -1, int clockY = -1,
         IReadOnlyList<(string text, int x, int y, string widget, double norm, string? color, float size)>? overlay = null, bool roundFrame = false,
-        string fit = "contain")
+        string fit = "contain", bool showClock = true)
     {
         using var bmp = RenderBitmap(width, height, title, rotationDeg, background, sensorText,
-            titleX, titleY, sensorX, sensorY, clockX, clockY, overlay, roundFrame, fit);
+            titleX, titleY, sensorX, sensorY, clockX, clockY, overlay, roundFrame, fit, showClock);
         using var img = SKImage.FromBitmap(bmp);
         using var data = img.Encode(SKEncodedImageFormat.Jpeg, 80);
         return data.ToArray();
@@ -24,7 +24,7 @@ public static class FrameRenderer
     public static SKBitmap RenderBitmap(int width, int height, string title = "PANELKIT", int rotationDeg = 0, SKBitmap? background = null, string? sensorText = null,
         int titleX = -1, int titleY = -1, int sensorX = -1, int sensorY = -1, int clockX = -1, int clockY = -1,
         IReadOnlyList<(string text, int x, int y, string widget, double norm, string? color, float size)>? overlay = null, bool roundFrame = false,
-        string fit = "contain")
+        string fit = "contain", bool showClock = true)
     {
         var info = new SKImageInfo(width, height, SKColorType.Bgra8888, SKAlphaType.Premul);
         var bmp = new SKBitmap(info);
@@ -99,8 +99,9 @@ public static class FrameRenderer
                     using (var f = new SKFont(SKTypeface.Default, Math.Max(24, width / 16)))
                         c.DrawText(title, tx, ty, SKTextAlign.Left, f, p2);
 
-                using (var f = new SKFont(SKTypeface.Default, Math.Max(18, width / 24)))
-                    c.DrawText(DateTime.Now.ToString("HH:mm:ss"), cx, cy, SKTextAlign.Left, f, p2);
+                if (showClock)
+                    using (var f = new SKFont(SKTypeface.Default, Math.Max(18, width / 24)))
+                        c.DrawText(DateTime.Now.ToString("HH:mm:ss"), cx, cy, SKTextAlign.Left, f, p2);
 
                 if (!string.IsNullOrEmpty(sensorText))
                 {

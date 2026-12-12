@@ -84,3 +84,17 @@ public class FrameRendererTests
         Assert.Equal(new SKColor(0xFF, 0x80, 0x00), FrameRenderer.ParseColor("#FF8000"));
     }
 }
+public class FrameRendererChromeTests
+{
+    [Fact]
+    public void RenderBitmap_HiddenTitleAndClock_DrawsNoText()
+    {
+        using var bmp = FrameRenderer.RenderBitmap(240, 240, "", 0, showClock: false);
+        for (int y = 0; y < bmp.Height; y++)
+            for (int x = 0; x < bmp.Width; x++)
+            {
+                var p = bmp.GetPixel(x, y);
+                Assert.False(p.Red > 200 && p.Green > 200 && p.Blue > 200, $"white text pixel at {x},{y}");
+            }
+    }
+}

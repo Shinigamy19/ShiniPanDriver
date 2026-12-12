@@ -307,7 +307,7 @@ public static class PanelRunner
 
                     // Everything that can change the picture; the clock chrome only exists outside round mode.
                     key.Clear().Append(bg == null ? 0 : System.Runtime.CompilerServices.RuntimeHelpers.GetHashCode(bg))
-                        .Append('|').Append(sensorText).Append('|').Append(round ? "" : now.ToString("HH:mm:ss"));
+                        .Append('|').Append(sensorText).Append('|').Append(round || !settings.ShowClock ? "" : now.ToString("HH:mm:ss")).Append(settings.ShowTitle);
                     foreach (var o in overlay) key.Append('|').Append(o.text).Append(o.norm.ToString("F2"));
                     var k = key.ToString();
 
@@ -318,9 +318,9 @@ public static class PanelRunner
                     }
                     else
                     {
-                        var jpeg = FrameRenderer.Render(b.Width, b.Height, "PANELKIT", rot, bg, sensorText,
+                        var jpeg = FrameRenderer.Render(b.Width, b.Height, settings.ShowTitle ? "PANELKIT" : "", rot, bg, sensorText,
                             settings.TitleX, settings.TitleY, settings.SensorX, settings.SensorY, settings.ClockX, settings.ClockY,
-                            overlay.Count > 0 ? overlay : null, round, settings.Fit);
+                            overlay.Count > 0 ? overlay : null, round, settings.Fit, settings.ShowClock);
                         pending.Add((b, jpeg));
                         state.LastKey = k;
                         state.LastJpeg = jpeg;

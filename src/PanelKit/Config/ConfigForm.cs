@@ -54,6 +54,7 @@ public class ConfigForm : Form
     private NumericUpDown? _interval;
     private CheckBox? _chkCpu, _chkGpu, _chkRam, _chkClocks, _chkFans, _chkNames, _chkDisk, _chkNet;
     private NumericUpDown? _titleX, _titleY, _sensorX, _sensorY, _clockX, _clockY;
+    private CheckBox? _chkShowTitle, _chkShowClock;
     private TextBox? _deviceInfo;
     private ListBox? _placedList;
     private NumericUpDown? _placedX, _placedY;
@@ -339,6 +340,7 @@ public class ConfigForm : Form
         _brightness = null; _brightnessValue = null; _fps = null; _rotation = null; _rotationValue = null; _layout = null; _interval = null;
         _chkCpu = _chkGpu = _chkRam = _chkClocks = _chkFans = _chkNames = _chkDisk = _chkNet = null;
         _titleX = _titleY = _sensorX = _sensorY = _clockX = _clockY = null;
+        _chkShowTitle = _chkShowClock = null;
         _deviceInfo = null;
         _placedList = null; _placedX = null; _placedY = null;
         _placedTitle = null; _titleShowYes = null; _titleShowNo = null; _placedWidget = null;
@@ -661,6 +663,11 @@ public class ConfigForm : Form
         _rightPanel.Controls.AddRange(new Control[] { _titleX, _titleY });
         y += 32;
 
+        _chkShowTitle = MakeCheck("Mostrar título", 12, y, s.ShowTitle, 220);
+        _chkShowTitle.CheckedChanged += (_, _) => { s.ShowTitle = _chkShowTitle.Checked; UpdatePreview(); };
+        _rightPanel.Controls.Add(_chkShowTitle);
+        y += 26;
+
         AddRightLabel("Sensores X:", 12, y);
         _sensorX = MakeNum(130, y, -1, 9999, s.SensorX);
         AddRightLabel("Y:", 240, y);
@@ -677,7 +684,12 @@ public class ConfigForm : Form
         _clockX.ValueChanged += (_, _) => s.ClockX = (int)_clockX.Value;
         _clockY.ValueChanged += (_, _) => s.ClockY = (int)_clockY.Value;
         _rightPanel.Controls.AddRange(new Control[] { _clockX, _clockY });
-        y += 38;
+        y += 32;
+
+        _chkShowClock = MakeCheck("Mostrar reloj", 12, y, s.ShowClock, 220);
+        _chkShowClock.CheckedChanged += (_, _) => { s.ShowClock = _chkShowClock.Checked; UpdatePreview(); };
+        _rightPanel.Controls.Add(_chkShowClock);
+        y += 32;
 
         AddGroupHeader(_rightPanel, "Diseño", y);
         y += 26;
@@ -1352,6 +1364,9 @@ public class ConfigForm : Form
         double bestDist = 50;
         foreach (var elem in elems)
         {
+            // Hidden chrome cannot be grabbed in the preview.
+            if (elem == "title" && !s.ShowTitle) continue;
+            if (elem == "clock" && !s.ShowClock) continue;
             var (ex, ey) = GetElemPos(elem, s, w, h);
             double scale = PreviewScale();
             var (offX, offY) = PreviewOffset();
@@ -1621,9 +1636,9 @@ public class ConfigForm : Form
             var overlay = Measurements.BuildOverlay(settings.Elements, snap, settings.Layout, w, h);
             if (overlay.Count > 0) sensorText = null;
             Bitmap newImg;
-            using (var frame = FrameRenderer.RenderBitmap(w, h, "PANELKIT", viewRot, bg, sensorText,
+            using (var frame = FrameRenderer.RenderBitmap(w, h, settings.ShowTitle ? "PANELKIT" : "", viewRot, bg, sensorText,
                 settings.TitleX, settings.TitleY, settings.SensorX, settings.SensorY, settings.ClockX, settings.ClockY,
-                overlay.Count > 0 ? overlay : null, round, settings.Fit))
+                overlay.Count > 0 ? overlay : null, round, settings.Fit, settings.ShowClock))
                 newImg = ToGdi(frame);
 
             // Always compose at the control size with bicubic filtering: PictureBox's own
