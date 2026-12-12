@@ -34,6 +34,7 @@ Test runner: dotnet test (xUnit) + manual hardware verification via elevated pro
 - T13 | S5 | inline | DONE — UX refactor: Sensor and Device merged into one scrollable Pantalla section; live edits push to both panels on the leading edge and the runner enqueues both frames in one burst. Commits 9122439, eaed153
 - T14 | S4 | inline | DONE — editor shows real sensor values (latest runner snapshot, 1 Hz) and round-layout elements are draggable: layout-based hit test, drag pins X/Y inside the circle (persisted as "pinned"). Commit 4890af6
 - T15 | S1 | inline | DONE — editor window uses ClientSize 1160x760 so the status bar is fully visible. Commit 4262371
+- T16 | S4 | inline | DONE — fixed chrome (title text and clock) can be hidden: ShowTitle/ShowClock toggles in the editor, preview and panels honor them, hidden chrome is not draggable. Commit 2106989
 
 ## Log
 
@@ -65,3 +66,4 @@ Test runner: dotnet test (xUnit) + manual hardware verification via elevated pro
 - 2026-12-06: Live edits reach both panels together: leading-edge push in the editor and a single enqueue burst in the runner (both backends already transmit on their own worker threads). Commit eaed153.
 - 2026-12-11: Editor status bar was clipped: the form used Size 1160x770 (outer) while the absolute layout needs a 1160x760 client area, so the third status line fell outside. ClientSize fixes it; harness LAYOUT TEST added. Commit 4262371.
 - 2026-12-11: Preview realism and round dragging: the editor now uses the running loop's latest snapshot (published at 1 Hz with a version counter; sample data only as fallback when stopped), so temperatures are real and bars move. Round layout still spreads elements on the circle but honors pinned X/Y: dragging in the preview pins the element where it is dropped (clamped to the visible circle) and the panel renders it there. Hit testing now uses Measurements.ElementLayout, the same layout the renderer draws (text, bar, gauge; free and round). Harness DRAG and SNAPSHOT tests pass; 42 xUnit tests. Commit 4890af6.
+- 2026-12-12: The fixed title/clock chrome is now optional: ShowTitle/ShowClock on PanelSettings, renderer showClock parameter, runner uses both in rendering and in the frame key. Editor gets Mostrar título / Mostrar reloj checkboxes in the text-positions group; the preview passes the same flags and hidden chrome cannot be grabbed. Renderer unit test + harness CHROME TEST. Commit 2106989.
