@@ -35,8 +35,9 @@ public static class Measurements
 {
     public static readonly Measurement[] All =
     {
-        new("cpuTemp", "CPU Temperature", "CPU", s => $"{s.CpuTemp:F0}°C", s => Clamp01(s.CpuTemp / 100.0)),
-        new("gpuTemp", "GPU Temperature", "GPU", s => $"{s.GpuTemp:F0}°C", s => Clamp01(s.GpuTemp / 100.0)),
+        // 0 means the sensor could not be read (e.g. CPU temps need elevation): say so instead of "0°C".
+        new("cpuTemp", "CPU Temperature", "CPU", s => s.CpuTemp > 0 ? $"{s.CpuTemp:F0}°C" : "--", s => Clamp01(s.CpuTemp / 100.0)),
+        new("gpuTemp", "GPU Temperature", "GPU", s => s.GpuTemp > 0 ? $"{s.GpuTemp:F0}°C" : "--", s => Clamp01(s.GpuTemp / 100.0)),
         new("cpuFreq", "CPU Frequency", "CPU", s => $"{s.CpuClock:F0} MHz", s => Clamp01(s.CpuClock / 5000.0)),
         new("gpuClock", "GPU Core Clock", "GPU", s => $"{s.GpuClock:F0} MHz", s => Clamp01(s.GpuClock / 3000.0)),
         new("cpuUsage", "CPU Usage", "CPU", s => $"{s.CpuLoad:F0}%", s => Clamp01(s.CpuLoad / 100.0)),

@@ -172,6 +172,20 @@ public class TrayApp : Form
         base.OnShown(e);
         // The app exists to drive the panels: start with it (Detener still stops it).
         if (!_running) Start();
+        // LHM needs elevation for CPU temperatures, clocks and fans; say it once instead of showing 0°C.
+        if (!IsAdministrator())
+            Log("Aviso: sin permisos de administrador no se leen temperaturas del CPU ni ventiladores. Cerrá PanelKit y abrilo como administrador.");
+    }
+
+    private static bool IsAdministrator()
+    {
+        try
+        {
+            using var identity = System.Security.Principal.WindowsIdentity.GetCurrent();
+            return new System.Security.Principal.WindowsPrincipal(identity)
+                .IsInRole(System.Security.Principal.WindowsBuiltInRole.Administrator);
+        }
+        catch { return false; }
     }
 
     protected override void OnHandleCreated(EventArgs e)

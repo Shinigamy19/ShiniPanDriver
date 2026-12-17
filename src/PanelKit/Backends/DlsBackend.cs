@@ -13,7 +13,7 @@ namespace PanelKit.Backends;
 /// (obfuscated) wire protocol. Requires Vmax.exe + its dependencies in
 /// <paramref name="vmaxBinDir"/>.
 /// </summary>
-public sealed class DlsBackend : IPanelBackend
+public sealed class DlsBackend : IPanelBackend, IRateLimited
 {
     private readonly string _vmaxBinDir;
     private readonly string _port;
@@ -33,6 +33,22 @@ public sealed class DlsBackend : IPanelBackend
     public int Width => _width;
     public int Height => _height;
     public int RotationDegrees => 0;
+
+    // Exponentially averaged SaveLogoAsync duration: the TX916 over DLS takes
+    // ~0.5 s per logo, so asking for 30 fps only burns CPU rendering dropped frames.
+    private double _sendMs;
+
+    public int SustainedFps
+    {
+        get
+        {
+            double ms = Volatile.Read(ref _sendMs);
+            return ms <= 0 ? 0 : Math.Max(1, Math.Min(30, (int)Math.Round(1000 / (ms + 20))));
+        }
+    }
+
+    /// <summary>Frames actually written to the panel; lets a bench measure the real rate.</summary>
+    public long FramesSent;
 
     public DlsBackend(string vmaxBinDir, string port = "COM8")
     {
@@ -157,7 +173,14 @@ public sealed class DlsBackend : IPanelBackend
             {
                 try
                 {
+                    var sw = System.Diagnostics.Stopwatch.StartNew();
                     var ok = Invoke("SaveLogoAsync", (object)jpeg);
+                    sw.Stop();
+                    Interlocked.Increment(ref FramesSent);
+                    double prev = Volatile.Read(ref _sendMs);
+                    Volatile.Write(ref _sendMs, prev <= 0
+                        ? sw.Elapsed.TotalMilliseconds
+                        : prev * 0.8 + sw.Elapsed.TotalMilliseconds * 0.2);
                     if (ok is bool b && b && !_switched)
                     {
                         Invoke("SwitchLogoAsync", true);

@@ -34,6 +34,8 @@ public class BackendState : IDisposable
     // While Windows has the display off: the panel shows black and stops rendering.
     public bool Blanked;
     public byte[]? BlankJpeg;
+    // The device is slower than the configured fps and we already said so in the log.
+    public bool CapLogged;
 
     public BackendState(IPanelBackend backend, PanelSettings settings, bool isTx, Action<string> log)
     {
@@ -70,6 +72,7 @@ public class BackendState : IDisposable
         if (s.Brightness != prev.Brightness) try { Backend.SetBrightness(s.Brightness); } catch { }
         LastKey = null;
         NextFrame = DateTime.MinValue;
+        CapLogged = false;
     }
 
     public SKBitmap? GetCurrentBackground()
@@ -99,7 +102,29 @@ public static class Media
     private static readonly string[] ImageExts = { ".png", ".jpg", ".jpeg", ".bmp", ".gif", ".webp" };
 
     public static bool IsVideo(string path) => VideoExts.Contains(Path.GetExtension(path).ToLowerInvariant());
-    public static bool IsGif(string path) => Path.GetExtension(path).Equals(".gif", StringComparison.OrdinalIgnoreCase);
+
+    /// <summary>
+    /// True only for real GIF content: files renamed to .gif (WebP and friends) would
+    /// otherwise reach GDI+, which cannot decode them and throws OutOfMemory.
+    /// </summary>
+    public static bool IsGif(string path) =>
+        Path.GetExtension(path).Equals(".gif", StringComparison.OrdinalIgnoreCase) && HasMagic(path, "GIF8");
+
+    /// <summary>WebP content (RIFF....WEBP), whatever the extension claims.</summary>
+    public static bool IsWebp(string path) => HasMagic(path, "RIFF") && HasMagic(path, "WEBP", 8);
+
+    private static bool HasMagic(string path, string magic, int offset = 0)
+    {
+        try
+        {
+            using var fs = File.OpenRead(path);
+            for (int i = 0; i < offset; i++) if (fs.ReadByte() < 0) return false;
+            foreach (var ch in magic)
+                if (fs.ReadByte() != ch) return false;
+            return true;
+        }
+        catch { return false; }
+    }
 
     public static string[] ListImages(string? folder)
     {
@@ -112,11 +137,19 @@ public static class Media
     public static (SKBitmap? still, GifPlayer? gif) Load(string path, int w, int h)
     {
         if (!File.Exists(path)) return (null, null);
-        if (IsGif(path)) return (null, new GifPlayer(path, w, h));
-        if (IsVideo(path))
+        if (IsGif(path) || IsWebp(path))
+        {
+            try { return (null, new GifPlayer(path, w, h)); }
+            catch { /* broken animation: fall back to its first frame */ }
+        }
+        // WebP (often renamed to .gif) and videos become an animated GIF through ffmpeg.
+        if (IsVideo(path) || IsWebp(path))
         {
             var gif = ConvertVideo(path, w, h);
-            return (null, gif != null ? new GifPlayer(gif, w, h) : null);
+            if (gif != null)
+            {
+                try { return (null, new GifPlayer(gif, w, h)); } catch { }
+            }
         }
         return (LoadStill(path, w, h), null);
     }
@@ -346,10 +379,18 @@ public static class PanelRunner
                 if (!ReferenceEquals(want, state.Settings)) state.Apply(want, log);
                 if (now < state.NextFrame) continue;
                 var settings = state.Settings;
-                state.NextFrame = now.AddMilliseconds(1000.0 / Math.Max(1, Math.Min(30, settings.Fps)));
+                var b = state.Backend;
+                int fps = Math.Max(1, Math.Min(30, settings.Fps));
+                // Some devices (TX916 over DLS) are far slower than the setting: render at their pace.
+                if (b is IRateLimited rl && rl.SustainedFps > 0) fps = Math.Min(fps, rl.SustainedFps);
+                if (fps < settings.Fps && !state.CapLogged)
+                {
+                    state.CapLogged = true;
+                    log($"{b.Name}: ~{fps} fps reales (configurado {settings.Fps})");
+                }
+                state.NextFrame = now.AddMilliseconds(1000.0 / fps);
                 try
                 {
-                    var b = state.Backend;
                     string? sensorText = (settings.Mode == "sensors" || settings.Mode == "combined")
                         ? snap.ToDisplayString(settings.ShowCpu, settings.ShowGpu, settings.ShowRam, settings.ShowClocks, settings.ShowFans, settings.ShowNames, settings.ShowDisk, settings.ShowNetwork)
                         : null;

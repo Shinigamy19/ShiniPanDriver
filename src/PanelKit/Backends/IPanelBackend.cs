@@ -13,3 +13,13 @@ public interface IPanelBackend : IDisposable
     void SetBrightness(int level); // 0..100
     void Close();
 }
+
+/// <summary>
+/// A backend whose device cannot take the configured frame rate. The runner caps
+/// rendering to <see cref="SustainedFps"/> instead of producing frames that would
+/// be dropped anyway. 0 = not measured yet.
+/// </summary>
+public interface IRateLimited
+{
+    int SustainedFps { get; }
+}
