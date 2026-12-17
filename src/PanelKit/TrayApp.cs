@@ -23,6 +23,7 @@ public class TrayApp : Form
     private bool _running;
     private readonly string _configPath;
     private IntPtr _powerNotify;
+    private ToolStripMenuItem? _trayStart, _trayStop;
 
     public TrayApp(string configPath)
     {
@@ -55,8 +56,10 @@ public class TrayApp : Form
         // Tray
         var menu = new ContextMenuStrip();
         menu.Items.Add("Mostrar", null, (_, _) => { Show(); WindowState = FormWindowState.Normal; Activate(); });
-        menu.Items.Add("Iniciar", null, (_, _) => Start());
-        menu.Items.Add("Detener", null, (_, _) => Stop());
+        _trayStart = new ToolStripMenuItem("Iniciar", null, (_, _) => Start());
+        _trayStop = new ToolStripMenuItem("Detener", null, (_, _) => Stop()) { Enabled = false };
+        menu.Items.Add(_trayStart);
+        menu.Items.Add(_trayStop);
         menu.Items.Add(new ToolStripSeparator());
         menu.Items.Add("Configuración", null, (_, _) => OpenConfig());
         menu.Items.Add(new ToolStripSeparator());
@@ -86,6 +89,9 @@ public class TrayApp : Form
         _status.Text = text;
         _startBtn.Enabled = !_running;
         _stopBtn.Enabled = _running;
+        if (_trayStart != null) _trayStart.Enabled = !_running;
+        if (_trayStop != null) _trayStop.Enabled = _running;
+        if (_tray != null) _tray.Text = _running ? "PanelKit - Ejecutando" : "PanelKit - Detenido";
     }
 
     public void Start()
@@ -118,12 +124,9 @@ public class TrayApp : Form
         using var form = new ConfigForm(_configPath);
         form.ConfigSaved += () =>
         {
-            // Restart panel loop with new config
-            if (_running)
-            {
-                Stop();
-                Start();
-            }
+            // Adopt in place: no Stop/Start means the panels never blink and
+            // COM8/HID stay open.
+            if (_running) PanelRunner.AdoptSaved(AppConfig.Load(_configPath));
         };
         form.ShowDialog(this);
     }
@@ -162,6 +165,13 @@ public class TrayApp : Form
             Hide();
         }
         else base.OnFormClosing(e);
+    }
+
+    protected override void OnShown(EventArgs e)
+    {
+        base.OnShown(e);
+        // The app exists to drive the panels: start with it (Detener still stops it).
+        if (!_running) Start();
     }
 
     protected override void OnHandleCreated(EventArgs e)

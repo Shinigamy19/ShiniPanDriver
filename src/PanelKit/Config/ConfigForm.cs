@@ -124,6 +124,7 @@ public class ConfigForm : Form
         FormBorderStyle = FormBorderStyle.FixedSingle;
         MaximizeBox = false;
         StartPosition = FormStartPosition.CenterScreen;
+        KeyPreview = true; // Esc closes, Ctrl+S saves, wherever the focus is
         BackColor = Color.FromArgb(24, 24, 32);
         ForeColor = Color.White;
         Font = new Font("Segoe UI", 9);
@@ -1676,26 +1677,53 @@ public class ConfigForm : Form
         }
     }
 
+    protected override void OnKeyDown(KeyEventArgs e)
+    {
+        if (e.KeyCode == Keys.Escape)
+        {
+            // Let an open dropdown close first instead of leaving the editor.
+            if (ActiveControl is ComboBox { DroppedDown: true } combo)
+            {
+                combo.DroppedDown = false;
+                e.Handled = true;
+                return;
+            }
+            Close();
+            e.Handled = true;
+            return;
+        }
+        if (e.Control && e.KeyCode == Keys.S)
+        {
+            Save();
+            e.Handled = true;
+            return;
+        }
+        base.OnKeyDown(e);
+    }
+
     protected override void OnFormClosed(FormClosedEventArgs e)
     {
         _liveTimer.Dispose();
         _animTimer.Dispose();
         StopPreviewAnimation();
         // Unsaved edits are dropped: panels go back to the loaded (or just saved) config.
-        PanelRunner.SetLive(null, null);
+        // After a save the running loop adopts the file, so the live copy stays.
+        if (!_saved) PanelRunner.SetLive(null, null);
         _bgCache?.Dispose();
         foreach (var t in _thumbs.Values) t?.Dispose();
         _preview.Image?.Dispose();
         base.OnFormClosed(e);
     }
 
+    private bool _saved;
+
     private void Save()
     {
         _config.Tx = _tx;
         _config.Fx = _fx;
         _config.Save(_configPath);
-        ConfigSaved?.Invoke();
-        MessageBox.Show("Configuración guardada y aplicada.", "Guardado", MessageBoxButtons.OK, MessageBoxIcon.Information);
+        _saved = true;
+        ConfigSaved?.Invoke(); // the running loop adopts the file in place
         Close();
     }
 }

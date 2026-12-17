@@ -18,7 +18,7 @@ public class BackendState : IDisposable
     public IPanelBackend Backend { get; }
     public PanelSettings Settings { get; private set; }
     /// <summary>The settings the run started with; restored when the editor closes without saving.</summary>
-    public PanelSettings Original { get; }
+    public PanelSettings Original { get; private set; }
     public bool IsTx { get; }
     public SKBitmap? Background { get; private set; }
     public GifPlayer? GifPlayer { get; private set; }
@@ -51,6 +51,13 @@ public class BackendState : IDisposable
         if (Settings.Image == null) return;
         try { (Background, GifPlayer) = Media.Load(Settings.Image, Backend.Width, Backend.Height); }
         catch (Exception ex) { log($"[{Backend.Name}] media load failed: {ex.Message}"); }
+    }
+
+    /// <summary>Adopts a saved config: it becomes both the shown and the restored settings.</summary>
+    public void Adopt(PanelSettings s, Action<string> log)
+    {
+        Apply(s, log);
+        Original = s;
     }
 
     /// <summary>Swaps in edited settings; media is reloaded only when its path changed.</summary>
@@ -178,6 +185,15 @@ public static class PanelRunner
     public static SensorSnapshot? LatestSnapshot => Volatile.Read(ref _latestSnap);
     public static int SnapshotVersion => Volatile.Read(ref _snapVersion);
 
+    // Saved config waiting for the running loop to adopt it (set from the UI thread).
+    private static AppConfig? _savedConfig;
+
+    /// <summary>
+    /// Hands a just-saved config to the running loop: it applies in place on the
+    /// render thread instead of stopping and reopening both devices.
+    /// </summary>
+    public static void AdoptSaved(AppConfig cfg) => Volatile.Write(ref _savedConfig, cfg);
+
     public static void SetLive(PanelSettings? tx, PanelSettings? fx)
     {
         Volatile.Write(ref _liveTx, tx);
@@ -258,6 +274,18 @@ public static class PanelRunner
         while (!ct.IsCancellationRequested)
         {
             var now = DateTime.Now;
+
+            // A config saved in the editor is adopted in place, without reopening devices.
+            var saved = Interlocked.Exchange(ref _savedConfig, null);
+            if (saved != null)
+            {
+                foreach (var state in states)
+                {
+                    var s = state.IsTx ? saved.Tx : saved.Fx;
+                    if (s.Enabled) state.Adopt(s, log);
+                }
+            }
+
             bool freshSensors = false;
             if (sensors != null && now >= nextSensor)
             {

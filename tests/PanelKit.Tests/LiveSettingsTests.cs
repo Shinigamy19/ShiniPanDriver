@@ -36,4 +36,21 @@ public class LiveSettingsTests
         Assert.Null(state.LastKey);      // next tick re-renders instead of re-pushing the cached frame
         Assert.Equal(80, backend.Brightness);
     }
+
+    [Fact]
+    public void Adopt_SwapsSettingsAndBecomesTheNewOriginal()
+    {
+        var backend = new FakeBackend();
+        var original = new PanelSettings { Brightness = 50 };
+        using var state = new BackendState(backend, original, false, _ => { });
+        state.LastKey = "old";
+
+        var saved = new PanelSettings { Brightness = 70 };
+        state.Adopt(saved, _ => { });
+
+        Assert.Same(saved, state.Settings);
+        Assert.Same(saved, state.Original); // closing the editor no longer reverts to the old config
+        Assert.Null(state.LastKey);
+        Assert.Equal(70, backend.Brightness);
+    }
 }
