@@ -43,9 +43,13 @@ public sealed class DlsBackend : IPanelBackend, IRateLimited
         get
         {
             double ms = Volatile.Read(ref _sendMs);
-            return ms <= 0 ? 0 : Math.Max(1, Math.Min(30, (int)Math.Round(1000 / (ms + 20))));
+            return ms <= 0 ? 0 : Math.Max(1, Math.Min(30, (int)Math.Round(1000 / ms)));
         }
     }
+
+    // DLSDevice.Project streams a bitmap in ~20 ms; SaveLogoAsync takes ~300 ms.
+    // Project is tried first and disabled for good if it ever fails.
+    private bool _canProject = true;
 
     /// <summary>Frames actually written to the panel; lets a bench measure the real rate.</summary>
     public long FramesSent;
@@ -174,18 +178,36 @@ public sealed class DlsBackend : IPanelBackend, IRateLimited
                 try
                 {
                     var sw = System.Diagnostics.Stopwatch.StartNew();
-                    var ok = Invoke("SaveLogoAsync", (object)jpeg);
+                    bool sent = false;
+
+                    // Fast path first: Project takes the bitmap directly (~20 ms vs ~300 ms).
+                    if (_canProject)
+                    {
+                        using var bmp = SKBitmap.Decode(jpeg);
+                        if (bmp != null) sent = Invoke("Project", bmp, 80) != null;
+                        if (!sent)
+                        {
+                            _canProject = false;
+                            Console.WriteLine("[DLS] live projection unavailable, using SaveLogoAsync");
+                        }
+                    }
+                    if (!sent)
+                    {
+                        var ok = Invoke("SaveLogoAsync", (object)jpeg);
+                        sent = ok is bool b && b;
+                    }
+                    if (sent && !_switched)
+                    {
+                        Invoke("SwitchLogoAsync", true);
+                        _switched = true;
+                    }
+
                     sw.Stop();
                     Interlocked.Increment(ref FramesSent);
                     double prev = Volatile.Read(ref _sendMs);
                     Volatile.Write(ref _sendMs, prev <= 0
                         ? sw.Elapsed.TotalMilliseconds
                         : prev * 0.8 + sw.Elapsed.TotalMilliseconds * 0.2);
-                    if (ok is bool b && b && !_switched)
-                    {
-                        Invoke("SwitchLogoAsync", true);
-                        _switched = true;
-                    }
                 }
                 catch (Exception ex) { Console.WriteLine("[DLS] send err: " + ex.Message); }
             }
