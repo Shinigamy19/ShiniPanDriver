@@ -31,9 +31,6 @@ public class BackendState : IDisposable
     public string? LastKey;
     public byte[]? LastJpeg;
     public DateTime LastPush = DateTime.MinValue;
-    // While Windows has the display off: the panel shows black and stops rendering.
-    public bool Blanked;
-    public byte[]? BlankJpeg;
     // The device is slower than the configured fps and we already said so in the log.
     public bool CapLogged;
 
@@ -349,35 +346,6 @@ public static class PanelRunner
             var pending = new List<(IPanelBackend backend, byte[] jpeg)>();
             foreach (var state in states)
             {
-                var b0 = state.Backend;
-                if (!DisplayPower.IsOn)
-                {
-                    // Display off (idle timeout, sleep, lock): go dark like the monitors.
-                    // The FX360 reverts to standby when the stream stalls, so keep a
-                    // black frame alive at 1 fps instead of stopping.
-                    if (!state.Blanked)
-                    {
-                        state.Blanked = true;
-                        state.LastKey = null; // force a full redraw on resume
-                        state.NextFrame = now.AddSeconds(1);
-                        var black = state.BlankJpeg ??= FrameRenderer.BlackJpeg(b0.Width, b0.Height);
-                        b0.PushFrame(black);   // dark image first,
-                        b0.SetBrightness(0);   // then the backlight (one worker queue keeps the order)
-                        continue;
-                    }
-                    if (now < state.NextFrame) continue;
-                    state.NextFrame = now.AddSeconds(1);
-                    pending.Add((b0, state.BlankJpeg ??= FrameRenderer.BlackJpeg(b0.Width, b0.Height)));
-                    continue;
-                }
-                if (state.Blanked)
-                {
-                    state.Blanked = false;
-                    state.LastKey = null;
-                    state.NextFrame = DateTime.MinValue;
-                    try { b0.SetBrightness(state.Settings.Brightness); } catch { }
-                }
-
                 var want = (state.IsTx ? Volatile.Read(ref _liveTx) : Volatile.Read(ref _liveFx)) ?? state.Original;
                 if (!ReferenceEquals(want, state.Settings)) state.Apply(want, log);
                 if (now < state.NextFrame) continue;

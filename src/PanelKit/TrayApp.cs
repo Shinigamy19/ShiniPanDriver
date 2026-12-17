@@ -24,6 +24,7 @@ public class TrayApp : Form
     private readonly string _configPath;
     private IntPtr _powerNotify;
     private ToolStripMenuItem? _trayStart, _trayStop;
+    private bool _autoStopped; // stopped because the display turned off
 
     public TrayApp(string configPath)
     {
@@ -106,8 +107,10 @@ public class TrayApp : Form
         _worker.Start();
     }
 
-    public void Stop()
+    public void Stop(bool fromDisplay = false)
     {
+        // A manual stop cancels the automatic restart on resume.
+        if (!fromDisplay) _autoStopped = false;
         if (!_running) return;
         _running = false;
         try { _cts?.Cancel(); } catch { }
@@ -204,9 +207,24 @@ public class TrayApp : Form
 
     protected override void WndProc(ref Message m)
     {
-        if (m.Msg == DisplayPower.WmPowerBroadcast)
-            DisplayPower.Process(m.WParam, m.LParam);
+        if (m.Msg == DisplayPower.WmPowerBroadcast && DisplayPower.Process(m.WParam, m.LParam))
+            OnDisplayPowerChanged();
         base.WndProc(ref m);
+    }
+
+    private void OnDisplayPowerChanged()
+    {
+        if (!DisplayPower.IsOn)
+        {
+            // Same as Detener: closing both devices is what fully turns them off
+            // (a black frame leaves the backlight on).
+            if (_running) { _autoStopped = true; Stop(fromDisplay: true); }
+        }
+        else if (_autoStopped)
+        {
+            _autoStopped = false;
+            Start();
+        }
     }
 
     protected override void Dispose(bool disposing)

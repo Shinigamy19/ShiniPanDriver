@@ -37,13 +37,9 @@ public static class DisplayPower
     private static extern bool UnregisterPowerSettingNotification(IntPtr handle);
 
     private static int _on = 1;
-    private static readonly AutoResetEvent ChangedEvent = new(false);
 
     /// <summary>True while the display is on (dimmed still counts as on).</summary>
     public static bool IsOn => Volatile.Read(ref _on) != 0;
-
-    /// <summary>Signalled whenever the display state changes.</summary>
-    public static WaitHandle Changed => ChangedEvent;
 
     public static IntPtr Register(IntPtr window)
     {
@@ -56,31 +52,32 @@ public static class DisplayPower
         if (registration != IntPtr.Zero) UnregisterPowerSettingNotification(registration);
     }
 
-    /// <summary>Call from the window's WndProc for <see cref="WmPowerBroadcast"/>.</summary>
-    public static void Process(IntPtr wParam, IntPtr lParam)
+    /// <summary>
+    /// Call from the window's WndProc for <see cref="WmPowerBroadcast"/>.
+    /// Returns true when the display state actually changed.
+    /// </summary>
+    public static bool Process(IntPtr wParam, IntPtr lParam)
     {
         switch (wParam.ToInt64())
         {
             case PbtPowerSettingChange:
-                if (lParam == IntPtr.Zero) return;
+                if (lParam == IntPtr.Zero) return false;
                 var setting = Marshal.PtrToStructure<PowerBroadcastSetting>(lParam);
-                if (setting.PowerSetting == ConsoleDisplayState)
-                    SetOn(setting.Data != 0); // dimmed keeps showing content
-                break;
+                if (setting.PowerSetting != ConsoleDisplayState) return false;
+                return SetOn(setting.Data != 0); // dimmed keeps showing content
             case PbtSuspend:
-                SetOn(false);
-                break;
+                return SetOn(false);
             case PbtResumeAutomatic:
             case PbtResumeSuspend:
-                SetOn(true);
-                break;
+                return SetOn(true);
+            default:
+                return false;
         }
     }
 
-    private static void SetOn(bool on)
+    private static bool SetOn(bool on)
     {
         int value = on ? 1 : 0;
-        if (Interlocked.Exchange(ref _on, value) == value) return;
-        ChangedEvent.Set();
+        return Interlocked.Exchange(ref _on, value) != value;
     }
 }
