@@ -22,6 +22,7 @@ public class TrayApp : Form
     private CancellationTokenSource? _cts;
     private bool _running;
     private readonly string _configPath;
+    private IntPtr _powerNotify;
 
     public TrayApp(string configPath)
     {
@@ -161,6 +162,27 @@ public class TrayApp : Form
             Hide();
         }
         else base.OnFormClosing(e);
+    }
+
+    protected override void OnHandleCreated(EventArgs e)
+    {
+        base.OnHandleCreated(e);
+        // Follow the monitors: the panels blank when Windows turns the display off.
+        _powerNotify = DisplayPower.Register(Handle);
+    }
+
+    protected override void OnHandleDestroyed(EventArgs e)
+    {
+        DisplayPower.Unregister(_powerNotify);
+        _powerNotify = IntPtr.Zero;
+        base.OnHandleDestroyed(e);
+    }
+
+    protected override void WndProc(ref Message m)
+    {
+        if (m.Msg == DisplayPower.WmPowerBroadcast)
+            DisplayPower.Process(m.WParam, m.LParam);
+        base.WndProc(ref m);
     }
 
     protected override void Dispose(bool disposing)
