@@ -18,7 +18,9 @@ public sealed class Fx360Backend : IPanelBackend
     private HidDevice? _device;
     private HidStream? _stream;
     private Thread? _worker;
-    private readonly System.Collections.Concurrent.ConcurrentQueue<byte[]> _queue = new();
+    // One worker owns every HID write. Items are either a JPEG frame or a ready report
+    // (brightness): writing a report from another thread corrupted the image transfer.
+    private readonly System.Collections.Concurrent.ConcurrentQueue<(byte[]? jpeg, byte[]? report)> _queue = new();
     private volatile bool _running;
     // Wakes the sender only when a frame arrives (was a 5 ms polling loop).
     private readonly AutoResetEvent _signal = new(false);
@@ -68,8 +70,11 @@ public sealed class Fx360Backend : IPanelBackend
 
     public void PushFrame(byte[] jpeg)
     {
-        while (_queue.Count > 0) _queue.TryDequeue(out _);
-        _queue.Enqueue(jpeg);
+        // Latest frame wins, but queued commands (brightness) must still run.
+        var commands = new System.Collections.Generic.List<(byte[]?, byte[]?)>();
+        while (_queue.TryDequeue(out var item)) if (item.jpeg == null) commands.Add(item);
+        foreach (var c in commands) _queue.Enqueue(c);
+        _queue.Enqueue((jpeg, null));
         _signal.Set();
     }
 
@@ -77,9 +82,13 @@ public sealed class Fx360Backend : IPanelBackend
     {
         while (_running)
         {
-            if (_queue.TryDequeue(out var jpeg))
+            if (_queue.TryDequeue(out var item))
             {
-                try { SendImage(jpeg); }
+                try
+                {
+                    if (item.report != null) _stream?.Write(item.report, 0, Fx360Frame.ReportSize);
+                    else SendImage(item.jpeg!);
+                }
                 catch (Exception ex) { Console.WriteLine("[FX360] send err: " + ex.Message); }
             }
             else _signal.WaitOne(1000);
@@ -98,7 +107,9 @@ public sealed class Fx360Backend : IPanelBackend
 
     public void SetBrightness(int level)
     {
-        SendBrightness(level);
+        // Through the worker: keeps report boundaries intact and the order with frames.
+        _queue.Enqueue((null, Fx360Frame.LigReport(level)));
+        _signal.Set();
     }
 
     public void Close()

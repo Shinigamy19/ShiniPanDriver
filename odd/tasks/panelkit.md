@@ -38,6 +38,7 @@ Test runner: dotnet test (xUnit) + manual hardware verification via elevated pro
 - T17 | S8 | inline | DONE — panels follow the Windows display state: black frame + brightness 0 while the monitors are off (idle timeout, sleep, lock), restored on resume. Commit a636497
 - T18 | S5 | inline | DONE — app flow: loop auto-starts with the tray app, save adopts the config in place (no Stop/Start blink), Esc/Ctrl+S shortcuts, no modal save confirmation, tray tooltip and menu state. Commit 41af841
 - T19 | S3,S4 | inline | DONE — TX render capped to its measured ~3 fps (DLS limit), animated WebP renamed to .gif now plays via SKCodec, unreadable temperatures show -- plus a tray warning when not elevated. Commit bd3b495
+- T20 | S7,S8 | inline | DONE — full blanking: all FX HID writes go through one worker queue (a LIG report could interleave with image chunks and be lost) and the black frame is ordered before LIG 0; the TX916 has no backlight command in the DLS surface (black frame is its maximum). FPS binding verified not inverted (harness FPS TEST + startup log).
 
 ## Log
 

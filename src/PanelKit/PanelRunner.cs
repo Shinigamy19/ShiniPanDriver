@@ -359,8 +359,11 @@ public static class PanelRunner
                     {
                         state.Blanked = true;
                         state.LastKey = null; // force a full redraw on resume
-                        state.NextFrame = DateTime.MinValue;
-                        try { b0.SetBrightness(0); } catch { }
+                        state.NextFrame = now.AddSeconds(1);
+                        var black = state.BlankJpeg ??= FrameRenderer.BlackJpeg(b0.Width, b0.Height);
+                        b0.PushFrame(black);   // dark image first,
+                        b0.SetBrightness(0);   // then the backlight (one worker queue keeps the order)
+                        continue;
                     }
                     if (now < state.NextFrame) continue;
                     state.NextFrame = now.AddSeconds(1);
