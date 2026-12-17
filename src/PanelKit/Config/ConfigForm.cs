@@ -1224,10 +1224,11 @@ public class ConfigForm : Form
         _bgKey = key;
         try
         {
-            if (PanelKit.Media.IsGif(path))
+            if (PanelKit.Media.IsGif(path) || PanelKit.Media.IsWebp(path))
             {
-                _previewGif = new GifPlayer(path, w, h);
-                StartPreviewAnimation();
+                // Same decision as Media.Load: WebP (often renamed to .gif) animates too.
+                try { _previewGif = new GifPlayer(path, w, h); StartPreviewAnimation(); }
+                catch { _bgCache = PanelKit.Media.LoadStill(path, w, h); }
             }
             else if (PanelKit.Media.IsVideo(path))
             {
@@ -1614,10 +1615,15 @@ public class ConfigForm : Form
             int h = _isTx ? 1920 : 240;
             int rot = settings.Rotation;
 
-            _statusLabel.ForeColor = Color.FromArgb(120, 200, 120);
-            _statusLabel.Text = $"tab={(_isTx ? "TX" : "FX")} section={_section} Img={settings.Image ?? "(none)"} rot={rot} zoom={(int)Math.Round(PreviewScale() * 100)}% mode={settings.Mode}";
-
             var bg = GetPreviewBackground(settings.Image, w, h);
+
+            // Two compact lines: state, then the media with its own native speed (the panel
+            // fps is a refresh ceiling, not the animation speed the file plays at).
+            var imgName = string.IsNullOrEmpty(settings.Image) ? "(none)" : Path.GetFileName(settings.Image);
+            double mediaFps = _previewGif?.NativeFps ?? 0;
+            _statusLabel.ForeColor = Color.FromArgb(120, 200, 120);
+            _statusLabel.Text = $"tab={(_isTx ? "TX" : "FX")} section={_section} rot={rot} zoom={(int)Math.Round(PreviewScale() * 100)}% mode={settings.Mode}"
+                + $"\nImg={imgName}" + (mediaFps > 0 ? $" ({mediaFps:F0} fps)" : "");
             // Show what the physical panel shows: the runner adds the panel's mounting
             // rotation (FX360 is mounted upside down), so the preview takes it back out.
             int hwRot = _isTx ? 0 : 180;

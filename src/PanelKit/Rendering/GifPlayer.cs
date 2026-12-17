@@ -27,6 +27,9 @@ public sealed class GifPlayer : IDisposable
     public int Width => _image?.Width ?? _codec?.Info.Width ?? 0;
     public int Height => _image?.Height ?? _codec?.Info.Height ?? 0;
 
+    /// <summary>The animation's own speed (frames per second, from its delays).</summary>
+    public double NativeFps => _totalMs > 0 ? _frameCount * 1000.0 / _totalMs : 0;
+
     private readonly long _totalMs;
     private readonly int _targetW, _targetH;
     private SKBitmap? _cached;       // GDI+ path: last frame handed out
