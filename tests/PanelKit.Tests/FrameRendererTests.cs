@@ -10,6 +10,20 @@ namespace PanelKit.Tests;
 public class FrameRendererTests
 {
     [Fact]
+    public void RenderBitmap_DrawsBackgroundAtCustomRect()
+    {
+        using var bg = new SKBitmap(240, 240);
+        using (var c = new SKCanvas(bg)) c.Clear(new SKColor(255, 0, 0));
+        using var frame = FrameRenderer.RenderBitmap(240, 240, "", 0, bg,
+            backgroundRect: new SKRect(100, 100, 140, 140));
+
+        var inside = frame.GetPixel(120, 120);
+        var outside = frame.GetPixel(20, 20);
+        Assert.True(inside.Red > 200 && inside.Green < 40, $"inside not red: {inside}");
+        Assert.False(outside.Red > 200 && outside.Green < 40, $"outside should not be red: {outside}");
+    }
+
+    [Fact]
     public void RenderBitmap_DrawsImageOverlay()
     {
         using var src = new SKBitmap(8, 8);

@@ -311,6 +311,18 @@ public class MeasurementTests
     }
 
     [Fact]
+    public void BackgroundRect_DefaultsToTheWholePanel()
+    {
+        var s = new PanelSettings();
+        Assert.False(s.HasCustomBackgroundRect);
+        Assert.Equal((0, 0, 240, 240), s.BackgroundRect(240, 240));
+
+        s.ImageX = 10; s.ImageY = 20; s.ImageW = 100; s.ImageH = 80;
+        Assert.True(s.HasCustomBackgroundRect);
+        Assert.Equal((10, 20, 100, 80), s.BackgroundRect(240, 240));
+    }
+
+    [Fact]
     public void PlacedElement_ImageFields_Serialize()
     {
         var cfg = new AppConfig();

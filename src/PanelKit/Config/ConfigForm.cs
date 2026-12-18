@@ -106,6 +106,9 @@ public class ConfigForm : Form
     private int _dragOffsetX, _dragOffsetY;
     private int _dragPlacedIndex = -1;
     private int _resizePlacedIndex = -1;
+    private bool _dragBackground, _resizeBackground;
+    private NumericUpDown? _bgX, _bgY, _bgW, _bgH;
+    private bool _loadingBg;
 
     // Decoded image elements for the preview (keyed by path + file stamp + panel size).
     private readonly Dictionary<string, SKBitmap> _elemCache = new(StringComparer.OrdinalIgnoreCase);
@@ -348,6 +351,7 @@ public class ConfigForm : Form
         _chkShowTitle = _chkShowClock = null;
         _deviceInfo = null;
         _placedList = null; _placedX = null; _placedY = null; _placedW = null; _placedH = null;
+        _bgX = _bgY = _bgW = _bgH = null;
         _placedTitle = null; _titleShowYes = null; _titleShowNo = null; _placedWidget = null;
         _placedSize = null; _placedColor = null; _fit = null;
         _gallery = null; _galleryPager = null; _galleryPage = 0;
@@ -443,6 +447,32 @@ public class ConfigForm : Form
         _fit.SelectedIndexChanged += (_, _) => { s.Fit = _fit.SelectedIndex == 1 ? "contain" : _fit.SelectedIndex == 2 ? "stretch" : "cover"; UpdatePreview(); };
         _rightPanel.Controls.Add(_fit);
         y += 34;
+
+        // Background rect: drag it in the preview, or type exact values (-1 = fills the panel).
+        AddRightLabel("Fondo X:", 12, y);
+        _bgX = MakeNum(80, y, -1, 9999, s.ImageX);
+        AddRightLabel("Y:", 158, y);
+        _bgY = MakeNum(198, y, -1, 9999, s.ImageY);
+        AddRightLabel("An:", 276, y);
+        _bgW = MakeNum(310, y, -1, 9999, s.ImageW);
+        _bgX.ValueChanged += (_, _) => BackgroundFieldChanged();
+        _bgY.ValueChanged += (_, _) => BackgroundFieldChanged();
+        _bgW.ValueChanged += (_, _) => BackgroundFieldChanged();
+        _rightPanel.Controls.AddRange(new Control[] { _bgX, _bgY, _bgW });
+        y += 30;
+
+        AddRightLabel("Al:", 12, y);
+        _bgH = MakeNum(80, y, -1, 9999, s.ImageH);
+        _bgH.ValueChanged += (_, _) => BackgroundFieldChanged();
+        var btnBgReset = MakeButton("Ajustar al panel", 158, y - 2, 140, 26);
+        btnBgReset.Click += (_, _) =>
+        {
+            s.ImageX = s.ImageY = s.ImageW = s.ImageH = -1;
+            SyncBackgroundFields();
+            UpdatePreview();
+        };
+        _rightPanel.Controls.AddRange(new Control[] { _bgH, btnBgReset });
+        y += 36;
 
         AddRightLabel("Brillo:", 12, y);
         _brightness = new TrackBar { Location = new Point(130, y - 6), Size = new Size(200, 30), Minimum = 0, Maximum = 100, Value = Math.Max(0, Math.Min(100, s.Brightness)), TickStyle = TickStyle.None };
@@ -1457,17 +1487,43 @@ public class ConfigForm : Form
         }
 
         var elem = FindNearestElement(e.X, e.Y);
-        if (elem == null) return;
-        _dragElement = elem;
-        _preview.Capture = true;
-        var (w, h) = GetPanelSize();
-        var s = Cur;
-        var (ex, ey) = GetElemPos(elem, s, w, h);
-        double scale = PreviewScale();
-        int offX = PreviewOffset().offX;
-        int offY = PreviewOffset().offY;
-        _dragOffsetX = (int)(e.X - (ex * scale + offX));
-        _dragOffsetY = (int)(e.Y - (ey * scale + offY));
+        if (elem != null)
+        {
+            _dragElement = elem;
+            _preview.Capture = true;
+            var (w, h) = GetPanelSize();
+            var s = Cur;
+            var (ex, ey) = GetElemPos(elem, s, w, h);
+            double scale = PreviewScale();
+            int offX = PreviewOffset().offX;
+            int offY = PreviewOffset().offY;
+            _dragOffsetX = (int)(e.X - (ex * scale + offX));
+            _dragOffsetY = (int)(e.Y - (ey * scale + offY));
+            return;
+        }
+
+        // Background image: resize from its corner handle, move from its body.
+        if (string.IsNullOrEmpty(Cur.Image)) return;
+        var (pw, ph) = GetPanelSize();
+        var (bgx, bgy, bgw, bgh) = Cur.BackgroundRect(pw, ph);
+        int bgGrab = (int)Math.Max(6, 10 / PreviewScale());
+        if (Math.Abs(ix - (bgx + bgw)) <= bgGrab && Math.Abs(iy - (bgy + bgh)) <= bgGrab)
+        {
+            if (!Cur.HasCustomBackgroundRect) MaterializeBackgroundRect(bgx, bgy, bgw, bgh);
+            _resizeBackground = true;
+            _preview.Capture = true;
+            return;
+        }
+        if (ix >= bgx - 4 && ix <= bgx + bgw + 4 && iy >= bgy - 4 && iy <= bgy + bgh + 4)
+        {
+            if (!Cur.HasCustomBackgroundRect) MaterializeBackgroundRect(bgx, bgy, bgw, bgh);
+            _dragBackground = true;
+            _preview.Capture = true;
+            double bScale = PreviewScale();
+            var (bOffX, bOffY) = PreviewOffset();
+            _dragOffsetX = e.X - (int)(bgx * bScale + bOffX);
+            _dragOffsetY = e.Y - (int)(bgy * bScale + bOffY);
+        }
     }
 
     /// <summary>Scale that makes the whole panel fit inside the preview box.</summary>
@@ -1643,6 +1699,24 @@ public class ConfigForm : Form
             _panStart = e.Location;
             return;
         }
+        if (_resizeBackground)
+        {
+            var (rbx, rby) = PictureBoxToImage(e.X, e.Y);
+            Cur.ImageW = Math.Max(8, rbx - Cur.ImageX);
+            Cur.ImageH = Math.Max(8, rby - Cur.ImageY);
+            SyncBackgroundFields();
+            UpdatePreview();
+            return;
+        }
+        if (_dragBackground)
+        {
+            var (mbx, mby) = PictureBoxToImage(e.X - _dragOffsetX, e.Y - _dragOffsetY);
+            Cur.ImageX = mbx;
+            Cur.ImageY = mby;
+            SyncBackgroundFields();
+            UpdatePreview();
+            return;
+        }
         if (_resizePlacedIndex >= 0 && _resizePlacedIndex < Cur.Elements.Count)
         {
             var (rix, riy) = PictureBoxToImage(e.X, e.Y);
@@ -1735,6 +1809,7 @@ public class ConfigForm : Form
         _dragElement = null;
         _dragPlacedIndex = -1;
         _resizePlacedIndex = -1;
+        _dragBackground = _resizeBackground = false;
         if (!_panning) _preview.Capture = false;
     }
 
@@ -1745,6 +1820,39 @@ public class ConfigForm : Form
         long ticks = 0;
         try { ticks = File.GetLastWriteTimeUtc(path).Ticks; } catch { }
         return $"{path}|{ticks}|{w}x{h}";
+    }
+
+    private void BackgroundFieldChanged()
+    {
+        if (_loadingBg) return;
+        var s = Cur;
+        if (_bgX != null) s.ImageX = (int)_bgX.Value;
+        if (_bgY != null) s.ImageY = (int)_bgY.Value;
+        if (_bgW != null) s.ImageW = (int)_bgW.Value;
+        if (_bgH != null) s.ImageH = (int)_bgH.Value;
+        UpdatePreview();
+    }
+
+    /// <summary>Model -> controls without firing the write-back handlers.</summary>
+    private void SyncBackgroundFields()
+    {
+        if (_bgX == null || _bgY == null || _bgW == null || _bgH == null) return;
+        _loadingBg = true;
+        try
+        {
+            _bgX.Value = Math.Max(-1, Math.Min(9999, Cur.ImageX));
+            _bgY.Value = Math.Max(-1, Math.Min(9999, Cur.ImageY));
+            _bgW.Value = Math.Max(-1, Math.Min(9999, Cur.ImageW));
+            _bgH.Value = Math.Max(-1, Math.Min(9999, Cur.ImageH));
+        }
+        finally { _loadingBg = false; }
+    }
+
+    /// <summary>Fixes the background rect to what is shown now, so a drag starts from the visible state.</summary>
+    private void MaterializeBackgroundRect(int x, int y, int w, int h)
+    {
+        Cur.ImageX = x; Cur.ImageY = y; Cur.ImageW = w; Cur.ImageH = h;
+        SyncBackgroundFields();
     }
 
     /// <summary>Decoded image elements for the preview, cached per file and panel size.</summary>
@@ -1803,11 +1911,17 @@ public class ConfigForm : Form
             var overlay = Measurements.BuildOverlay(settings.Elements, snap, settings.Layout, w, h);
             if (overlay.Count > 0) sensorText = null;
             var images = BuildPreviewImages(settings, w, h);
+            SKRect? bgRect = null;
+            if (settings.HasCustomBackgroundRect)
+            {
+                var (bx, by, bw, bh) = settings.BackgroundRect(w, h);
+                bgRect = new SKRect(bx, by, bx + bw, by + bh);
+            }
             Bitmap newImg;
             using (var frame = FrameRenderer.RenderBitmap(w, h, settings.ShowTitle ? "PANELKIT" : "", viewRot, bg, sensorText,
                 settings.TitleX, settings.TitleY, settings.SensorX, settings.SensorY, settings.ClockX, settings.ClockY,
                 overlay.Count > 0 ? overlay : null, round, settings.Fit, settings.ShowClock,
-                images.Count > 0 ? images : null))
+                images.Count > 0 ? images : null, bgRect))
                 newImg = ToGdi(frame);
 
             // Always compose at the control size with bicubic filtering: PictureBox's own
@@ -1833,6 +1947,21 @@ public class ConfigForm : Form
                     g.DrawRectangle(pen, r);
                     using var hb = new SolidBrush(Color.FromArgb(230, 0, 160, 255));
                     g.FillRectangle(hb, r.Right - 4, r.Bottom - 4, 8, 8);
+                }
+
+                // Background image chrome: outline when moved/resized, handle always.
+                if (settings.Image != null)
+                {
+                    var (bx, by, bw, bh) = settings.BackgroundRect(w, h);
+                    var br = new Rectangle(offX + (int)Math.Round(bx * scale), offY + (int)Math.Round(by * scale),
+                        Math.Max(2, (int)Math.Round(bw * scale)), Math.Max(2, (int)Math.Round(bh * scale)));
+                    if (settings.HasCustomBackgroundRect)
+                    {
+                        using var bpen = new Pen(Color.FromArgb(140, 255, 200, 80)) { DashStyle = System.Drawing.Drawing2D.DashStyle.Dash };
+                        g.DrawRectangle(bpen, br);
+                    }
+                    using var bhb = new SolidBrush(Color.FromArgb(220, 255, 160, 0));
+                    g.FillRectangle(bhb, br.Right - 4, br.Bottom - 4, 8, 8);
                 }
             }
             newImg.Dispose();

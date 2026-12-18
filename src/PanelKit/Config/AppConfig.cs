@@ -21,6 +21,25 @@ public class PanelSettings
     [JsonPropertyName("imageFolder")] public string? ImageFolder { get; set; }
     [JsonPropertyName("imageFit")] public string Fit { get; set; } = "cover"; // cover | contain | stretch
     [JsonPropertyName("slideshowSeconds")] public int SlideshowSeconds { get; set; } = 0;
+
+    // Background image rect in panel pixels; -1 (default) fills the panel.
+    [JsonPropertyName("imageX")] public int ImageX { get; set; } = -1;
+    [JsonPropertyName("imageY")] public int ImageY { get; set; } = -1;
+    [JsonPropertyName("imageW")] public int ImageW { get; set; } = -1;
+    [JsonPropertyName("imageH")] public int ImageH { get; set; } = -1;
+
+    /// <summary>True when the background was moved or resized away from filling the panel.</summary>
+    [JsonIgnore] public bool HasCustomBackgroundRect => ImageX >= 0 || ImageY >= 0 || ImageW > 0 || ImageH > 0;
+
+    /// <summary>Background image rect in panel pixels (the whole panel by default).</summary>
+    public (int x, int y, int w, int h) BackgroundRect(int panelW, int panelH)
+    {
+        int x = ImageX >= 0 ? ImageX : 0;
+        int y = ImageY >= 0 ? ImageY : 0;
+        int w = ImageW > 0 ? ImageW : Math.Max(1, panelW - x);
+        int h = ImageH > 0 ? ImageH : Math.Max(1, panelH - y);
+        return (x, y, w, h);
+    }
     // Sensor display options
     [JsonPropertyName("showCpu")] public bool ShowCpu { get; set; } = true;
     [JsonPropertyName("showGpu")] public bool ShowGpu { get; set; } = true;

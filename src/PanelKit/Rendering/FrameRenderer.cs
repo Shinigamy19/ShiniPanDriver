@@ -12,10 +12,10 @@ public static class FrameRenderer
         int titleX = -1, int titleY = -1, int sensorX = -1, int sensorY = -1, int clockX = -1, int clockY = -1,
         IReadOnlyList<(string text, int x, int y, string widget, double norm, string? color, float size)>? overlay = null, bool roundFrame = false,
         string fit = "contain", bool showClock = true,
-        IReadOnlyList<(SKBitmap bmp, int x, int y, int w, int h)>? images = null)
+        IReadOnlyList<(SKBitmap bmp, int x, int y, int w, int h)>? images = null, SKRect? backgroundRect = null)
     {
         using var bmp = RenderBitmap(width, height, title, rotationDeg, background, sensorText,
-            titleX, titleY, sensorX, sensorY, clockX, clockY, overlay, roundFrame, fit, showClock, images);
+            titleX, titleY, sensorX, sensorY, clockX, clockY, overlay, roundFrame, fit, showClock, images, backgroundRect);
         using var img = SKImage.FromBitmap(bmp);
         using var data = img.Encode(SKEncodedImageFormat.Jpeg, 80);
         return data.ToArray();
@@ -26,7 +26,7 @@ public static class FrameRenderer
         int titleX = -1, int titleY = -1, int sensorX = -1, int sensorY = -1, int clockX = -1, int clockY = -1,
         IReadOnlyList<(string text, int x, int y, string widget, double norm, string? color, float size)>? overlay = null, bool roundFrame = false,
         string fit = "contain", bool showClock = true,
-        IReadOnlyList<(SKBitmap bmp, int x, int y, int w, int h)>? images = null)
+        IReadOnlyList<(SKBitmap bmp, int x, int y, int w, int h)>? images = null, SKRect? backgroundRect = null)
     {
         var info = new SKImageInfo(width, height, SKColorType.Bgra8888, SKAlphaType.Premul);
         var bmp = new SKBitmap(info);
@@ -56,7 +56,7 @@ public static class FrameRenderer
                     using var clip = new SKPath();
                     clip.AddCircle(centerPt.X, centerPt.Y, imageR);
                     c.ClipPath(clip, SKClipOperation.Intersect, true);
-                    var dst = new SKRect(centerPt.X - imageR, centerPt.Y - imageR, centerPt.X + imageR, centerPt.Y + imageR);
+                    var dst = backgroundRect ?? new SKRect(centerPt.X - imageR, centerPt.Y - imageR, centerPt.X + imageR, centerPt.Y + imageR);
                     DrawFitted(c, background, dst, "cover");
                     c.Restore();
                 }
@@ -72,7 +72,7 @@ public static class FrameRenderer
             }
             else if (background != null)
             {
-                DrawFitted(c, background, new SKRect(0, 0, width, height), fit);
+                DrawFitted(c, background, backgroundRect ?? new SKRect(0, 0, width, height), fit);
             }
             else
             {
