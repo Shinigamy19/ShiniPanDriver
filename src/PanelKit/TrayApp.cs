@@ -25,6 +25,9 @@ public class TrayApp : Form
     private IntPtr _powerNotify;
     private ToolStripMenuItem? _trayStart, _trayStop;
     private bool _autoStopped; // stopped because the display turned off
+    // The secure desktop (UAC) can send "display off" without its "on": reconcile
+    // with real user activity instead of trusting the last event forever.
+    private readonly System.Windows.Forms.Timer _displayTimer = new() { Interval = 2000 };
 
     public TrayApp(string configPath)
     {
@@ -76,6 +79,19 @@ public class TrayApp : Form
         _tray.DoubleClick += (_, _) => { Show(); WindowState = FormWindowState.Normal; Activate(); };
 
         FormClosing += (_, e) => { if (e.CloseReason == CloseReason.UserClosing) { e.Cancel = true; Hide(); } };
+
+        _displayTimer.Tick += (_, _) => ReconcileDisplay();
+        _displayTimer.Start();
+    }
+
+    /// <summary>Restarts the loop when it was stopped by a display-off that never reported on.</summary>
+    private void ReconcileDisplay()
+    {
+        if (!_autoStopped || _running) return;
+        // Recent input means the display is on, whatever the last notification said.
+        if (!DisplayPower.IsOn && DisplayPower.IdleMilliseconds() > 5000) return;
+        _autoStopped = false;
+        Start();
     }
 
     private void Log(string msg)
@@ -245,6 +261,7 @@ public class TrayApp : Form
     {
         if (disposing)
         {
+            _displayTimer.Dispose();
             Stop();
             _tray?.Dispose();
         }

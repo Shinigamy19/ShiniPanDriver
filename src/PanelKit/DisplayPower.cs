@@ -36,6 +36,23 @@ public static class DisplayPower
     [DllImport("user32.dll", SetLastError = true)]
     private static extern bool UnregisterPowerSettingNotification(IntPtr handle);
 
+    [StructLayout(LayoutKind.Sequential)]
+    private struct LastInputInfo
+    {
+        public uint cbSize;
+        public uint dwTime;
+    }
+
+    [DllImport("user32.dll")]
+    private static extern bool GetLastInputInfo(ref LastInputInfo info);
+
+    /// <summary>Milliseconds since the last keyboard/mouse input.</summary>
+    public static uint IdleMilliseconds()
+    {
+        var info = new LastInputInfo { cbSize = (uint)Marshal.SizeOf(typeof(LastInputInfo)) };
+        return GetLastInputInfo(ref info) ? unchecked((uint)Environment.TickCount) - info.dwTime : 0;
+    }
+
     private static int _on = 1;
 
     /// <summary>True while the display is on (dimmed still counts as on).</summary>
