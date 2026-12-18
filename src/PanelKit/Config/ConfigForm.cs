@@ -130,10 +130,11 @@ public class ConfigForm : Form
         // The layout is absolute and designed for a 1160x760 client area: the status
         // bar spans y=700..760. ClientSize (not Size) keeps it inside the window.
         ClientSize = new Size(1160, 760);
-        FormBorderStyle = FormBorderStyle.FixedSingle;
-        MaximizeBox = false;
+        FormBorderStyle = FormBorderStyle.Sizable;
+        MinimumSize = Size; // never below the designed layout
         StartPosition = FormStartPosition.CenterScreen;
         KeyPreview = true; // Esc closes, Ctrl+S saves, wherever the focus is
+        ResizeEnd += (_, _) => UpdatePreview(pushLive: false); // preview re-renders at the new size
         BackColor = Color.FromArgb(24, 24, 32);
         ForeColor = Color.White;
         Font = new Font("Segoe UI", 9);
@@ -143,11 +144,13 @@ public class ConfigForm : Form
         // Left panel: file/list browser
         _leftPanel.Location = new Point(10, 54);
         _leftPanel.Size = new Size(250, 640);
+        _leftPanel.Anchor = AnchorStyles.Top | AnchorStyles.Bottom | AnchorStyles.Left;
         _leftPanel.BackColor = Color.FromArgb(32, 32, 44);
 
         // Center: preview
         _preview.Location = new Point(270, 54);
         _preview.Size = new Size(440, 640);
+        _preview.Anchor = AnchorStyles.Top | AnchorStyles.Bottom | AnchorStyles.Left | AnchorStyles.Right;
         _preview.SizeMode = PictureBoxSizeMode.Zoom;
         _preview.BackColor = Color.Black;
         _preview.MouseDown += Preview_MouseDown;
@@ -175,11 +178,12 @@ public class ConfigForm : Form
         // Right panel: settings (scrollable: the merged section is taller than the panel)
         _rightPanel.Location = new Point(720, 54);
         _rightPanel.Size = new Size(430, 640);
+        _rightPanel.Anchor = AnchorStyles.Top | AnchorStyles.Bottom | AnchorStyles.Right;
         _rightPanel.BackColor = Color.FromArgb(32, 32, 44);
         _rightPanel.AutoScroll = true;
 
         // Bottom status bar with always-visible preview controls
-        var statusBar = new Panel { Location = new Point(0, 700), Size = new Size(1160, 60), BackColor = Color.FromArgb(16, 16, 22) };
+        var statusBar = new Panel { Location = new Point(0, 700), Size = new Size(1160, 60), BackColor = Color.FromArgb(16, 16, 22), Anchor = AnchorStyles.Bottom | AnchorStyles.Left | AnchorStyles.Right };
         _statusLabel = new Label { Text = "", Location = new Point(10, 8), Size = new Size(470, 44), Font = new Font("Consolas", 9), ForeColor = Color.FromArgb(120, 200, 120) };
 
         var thumbCaption = new Label { Text = "Miniaturas:", Location = new Point(486, 20), AutoSize = true, ForeColor = Color.FromArgb(200, 200, 210) };
@@ -260,7 +264,7 @@ public class ConfigForm : Form
 
     private void BuildTopBar()
     {
-        var topBar = new Panel { Location = new Point(0, 0), Size = new Size(1160, 46), BackColor = Color.FromArgb(16, 16, 22) };
+        var topBar = new Panel { Location = new Point(0, 0), Size = new Size(1160, 46), BackColor = Color.FromArgb(16, 16, 22), Anchor = AnchorStyles.Top | AnchorStyles.Left | AnchorStyles.Right };
 
         var title = new Label { Text = "PanelKit Editor", Location = new Point(10, 13), Size = new Size(130, 22), Font = new Font("Segoe UI", 10, FontStyle.Bold), ForeColor = Color.White };
         topBar.Controls.Add(title);
@@ -287,6 +291,7 @@ public class ConfigForm : Form
             Text = "Save",
             Location = new Point(1050, 9),
             Size = new Size(95, 28),
+            Anchor = AnchorStyles.Top | AnchorStyles.Right,
             FlatStyle = FlatStyle.Flat,
             BackColor = Color.FromArgb(0, 120, 215),
             ForeColor = Color.White,

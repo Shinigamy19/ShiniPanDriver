@@ -35,20 +35,21 @@ public class TrayApp : Form
 
         Text = "PanelKit - LCD Controller";
         Size = new Size(420, 320);
-        FormBorderStyle = FormBorderStyle.FixedSingle;
-        MaximizeBox = false;
+        MinimumSize = new Size(420, 320); // the controls stop making sense below this
+        FormBorderStyle = FormBorderStyle.Sizable; // the log benefits from a bigger window
         StartPosition = FormStartPosition.CenterScreen;
 
         try { Icon = Icon.ExtractAssociatedIcon(System.Diagnostics.Process.GetCurrentProcess().MainModule!.FileName!); }
         catch { }
 
-        _status = new Label { Text = "Estado: Detenido", Location = new Point(20, 15), Size = new Size(380, 22), Font = new Font("Segoe UI", 10, FontStyle.Bold) };
-        _log = new TextBox { Location = new Point(20, 42), Size = new Size(380, 120), Multiline = true, ReadOnly = true, ScrollBars = ScrollBars.Vertical, Font = new Font("Consolas", 8) };
+        _status = new Label { Text = "Estado: Detenido", Location = new Point(20, 15), Size = new Size(380, 22), Font = new Font("Segoe UI", 10, FontStyle.Bold), Anchor = AnchorStyles.Top | AnchorStyles.Left | AnchorStyles.Right };
+        _log = new TextBox { Location = new Point(20, 42), Size = new Size(380, 190), Multiline = true, ReadOnly = true, ScrollBars = ScrollBars.Vertical, Font = new Font("Consolas", 8), Anchor = AnchorStyles.Top | AnchorStyles.Bottom | AnchorStyles.Left | AnchorStyles.Right };
 
-        _startBtn = new Button { Text = "Iniciar", Location = new Point(20, 170), Size = new Size(90, 30) };
-        _stopBtn = new Button { Text = "Detener", Location = new Point(120, 170), Size = new Size(90, 30), Enabled = false };
-        var configBtn = new Button { Text = "Config", Location = new Point(220, 170), Size = new Size(80, 30) };
-        var exitBtn = new Button { Text = "Salir", Location = new Point(310, 170), Size = new Size(90, 30) };
+        // Bottom-left row: stays there when the window grows.
+        _startBtn = new Button { Text = "Iniciar", Location = new Point(20, 241), Size = new Size(90, 30), Anchor = AnchorStyles.Bottom | AnchorStyles.Left };
+        _stopBtn = new Button { Text = "Detener", Location = new Point(120, 241), Size = new Size(90, 30), Enabled = false, Anchor = AnchorStyles.Bottom | AnchorStyles.Left };
+        var configBtn = new Button { Text = "Config", Location = new Point(220, 241), Size = new Size(80, 30), Anchor = AnchorStyles.Bottom | AnchorStyles.Left };
+        var exitBtn = new Button { Text = "Salir", Location = new Point(310, 241), Size = new Size(90, 30), Anchor = AnchorStyles.Bottom | AnchorStyles.Left };
 
         _startBtn.Click += (_, _) => Start();
         _stopBtn.Click += (_, _) => Stop();
