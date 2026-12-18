@@ -318,7 +318,7 @@ public static class PanelRunner
         var states = new List<BackendState>();
         if (cfg.Tx.Enabled)
         {
-            var b = new DlsBackend(@"C:\Users\erosd\AppData\Local\Vmax\bin\Release", cfg.Tx.Port ?? "COM8");
+            var b = new DlsBackend(@"C:\Users\erosd\AppData\Local\Vmax\bin\Release", cfg.Tx.Port);
             if (b.Open()) { b.SetBrightness(cfg.Tx.Brightness); states.Add(new BackendState(b, cfg.Tx, true, log)); log($"TX916 opened ({b.Width}x{b.Height}) @ {cfg.Tx.Fps} fps"); }
             else log("TX916 FAILED to open (Vmax running? COM8 blocked?)");
         }

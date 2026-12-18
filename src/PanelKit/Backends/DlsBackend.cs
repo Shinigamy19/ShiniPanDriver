@@ -16,7 +16,7 @@ namespace PanelKit.Backends;
 public sealed class DlsBackend : IPanelBackend, IRateLimited
 {
     private readonly string _vmaxBinDir;
-    private readonly string _port;
+    private readonly string? _port;
     private Assembly? _asm;
     private Type? _type;
     private object? _dev;
@@ -54,10 +54,37 @@ public sealed class DlsBackend : IPanelBackend, IRateLimited
     /// <summary>Frames actually written to the panel; lets a bench measure the real rate.</summary>
     public long FramesSent;
 
-    public DlsBackend(string vmaxBinDir, string port = "COM8")
+    public DlsBackend(string vmaxBinDir, string? port = null)
     {
         _vmaxBinDir = vmaxBinDir;
         _port = port;
+    }
+
+    /// <summary>
+    /// The configured port, or whatever COM number Windows assigned to the TX916
+    /// (it renumbers after replugging); COM8 as the last resort.
+    /// </summary>
+    public static string ResolvePort(string? configured)
+    {
+        if (!string.IsNullOrWhiteSpace(configured)) return configured.Trim();
+        try
+        {
+            using var usb = Microsoft.Win32.Registry.LocalMachine.OpenSubKey(@"SYSTEM\CurrentControlSet\Enum\USB");
+            if (usb != null)
+                foreach (var vid in usb.GetSubKeyNames())
+                {
+                    if (!vid.StartsWith("VID_33C3&PID_F101", StringComparison.OrdinalIgnoreCase)) continue;
+                    using var instances = usb.OpenSubKey(vid);
+                    if (instances == null) continue;
+                    foreach (var id in instances.GetSubKeyNames())
+                    {
+                        using var pars = instances.OpenSubKey(id + @"\Device Parameters");
+                        if (pars?.GetValue("PortName") is string port && port.Length > 0) return port;
+                    }
+                }
+        }
+        catch { }
+        return "COM8";
     }
 
     public bool Open()
@@ -70,7 +97,7 @@ public sealed class DlsBackend : IPanelBackend, IRateLimited
             _type = _asm.GetType("Vmax.Helper.DLSDevice", throwOnError: true)!;
             _dev = Activator.CreateInstance(_type)!;
 
-            if (!InvokeBool("InitializeSerialPort", _port))
+            if (!InvokeBool("InitializeSerialPort", ResolvePort(_port)))
             {
                 Console.WriteLine("[DLS] InitializeSerialPort failed");
                 return false;
