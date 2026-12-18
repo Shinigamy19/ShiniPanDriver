@@ -1155,7 +1155,8 @@ public class ConfigForm : Form
                $"Brillo: {s.Brightness}  FPS: {s.Fps}  Rotación: {s.Rotation}°\r\n" +
                $"Slideshow: {s.SlideshowSeconds}s\r\n" +
                $"Posiciones: título=({s.TitleX},{s.TitleY}) sensores=({s.SensorX},{s.SensorY}) reloj=({s.ClockX},{s.ClockY})\r\n" +
-               $"Elementos colocados: {s.Elements.Count}";
+               $"Elementos colocados: {s.Elements.Count}\r\n" +
+               $"Administrador: {(WindowsUser.IsAdministrator() ? "sí" : "NO (temperaturas del CPU y ventiladores no se leen)")}";
     }
 
     // ---------- Small control helpers ----------

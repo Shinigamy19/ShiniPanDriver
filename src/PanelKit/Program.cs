@@ -9,6 +9,19 @@ internal static class Program
     [STAThread]
     private static void Main(string[] args)
     {
+        // One instance only: several would fight over COM8/HID and lock the exe against rebuilds.
+        using var single = new System.Threading.Mutex(true, "PanelKit.SingleInstance", out bool first);
+        if (!first)
+        {
+            // "Reiniciar como administrador" starts the new instance before the old
+            // one exits: wait for the handover instead of failing with the message.
+            first = single.WaitOne(TimeSpan.FromSeconds(8));
+            if (!first)
+            {
+                MessageBox.Show("PanelKit ya está abierto (mirá el ícono en la bandeja).", "PanelKit");
+                return;
+            }
+        }
         try
         {
             Application.EnableVisualStyles();
