@@ -16,6 +16,9 @@ public class PanelSettings
 
     /// <summary>"free" = absolute element positions; "round" = ID-COOLING style circular window.</summary>
     [JsonPropertyName("layout")] public string Layout { get; set; } = "free";
+
+    /// <summary>Radius of the round window outline in panel pixels; 0 = automatic.</summary>
+    [JsonPropertyName("roundRadius")] public int RoundRadius { get; set; }
     [JsonPropertyName("mode")] public string Mode { get; set; } = "image"; // image | clock | sensors | combined
     [JsonPropertyName("image")] public string? Image { get; set; }
     [JsonPropertyName("imageFolder")] public string? ImageFolder { get; set; }

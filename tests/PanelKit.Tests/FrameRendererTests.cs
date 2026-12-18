@@ -10,6 +10,25 @@ namespace PanelKit.Tests;
 public class FrameRendererTests
 {
     [Fact]
+    public void RenderBitmap_RoundRingRadius_IsConfigurable()
+    {
+        static bool RingLit(SKBitmap bmp, int cx, int cy, int r)
+        {
+            for (int d = -3; d <= 3; d++)
+            {
+                var p = bmp.GetPixel(cx + r + d, cy);
+                if (p.Red > 140 && p.Green > 140) return true;
+            }
+            return false;
+        }
+        using var small = FrameRenderer.RenderBitmap(240, 240, "", roundFrame: true, roundRadius: 60);
+        using var big = FrameRenderer.RenderBitmap(240, 240, "", roundFrame: true, roundRadius: 100);
+        Assert.True(RingLit(small, 120, 120, 60), "ring at r=60 missing");
+        Assert.False(RingLit(small, 120, 120, 100), "unexpected ring at r=100");
+        Assert.True(RingLit(big, 120, 120, 100), "ring at r=100 missing");
+    }
+
+    [Fact]
     public void RenderBitmap_DrawsBackgroundAtCustomRect()
     {
         using var bg = new SKBitmap(240, 240);

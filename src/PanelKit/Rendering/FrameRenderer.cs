@@ -12,10 +12,11 @@ public static class FrameRenderer
         int titleX = -1, int titleY = -1, int sensorX = -1, int sensorY = -1, int clockX = -1, int clockY = -1,
         IReadOnlyList<(string text, int x, int y, string widget, double norm, string? color, float size)>? overlay = null, bool roundFrame = false,
         string fit = "contain", bool showClock = true,
-        IReadOnlyList<(SKBitmap bmp, int x, int y, int w, int h)>? images = null, SKRect? backgroundRect = null)
+        IReadOnlyList<(SKBitmap bmp, int x, int y, int w, int h)>? images = null, SKRect? backgroundRect = null,
+        int roundRadius = 0)
     {
         using var bmp = RenderBitmap(width, height, title, rotationDeg, background, sensorText,
-            titleX, titleY, sensorX, sensorY, clockX, clockY, overlay, roundFrame, fit, showClock, images, backgroundRect);
+            titleX, titleY, sensorX, sensorY, clockX, clockY, overlay, roundFrame, fit, showClock, images, backgroundRect, roundRadius);
         using var img = SKImage.FromBitmap(bmp);
         using var data = img.Encode(SKEncodedImageFormat.Jpeg, 80);
         return data.ToArray();
@@ -26,7 +27,8 @@ public static class FrameRenderer
         int titleX = -1, int titleY = -1, int sensorX = -1, int sensorY = -1, int clockX = -1, int clockY = -1,
         IReadOnlyList<(string text, int x, int y, string widget, double norm, string? color, float size)>? overlay = null, bool roundFrame = false,
         string fit = "contain", bool showClock = true,
-        IReadOnlyList<(SKBitmap bmp, int x, int y, int w, int h)>? images = null, SKRect? backgroundRect = null)
+        IReadOnlyList<(SKBitmap bmp, int x, int y, int w, int h)>? images = null, SKRect? backgroundRect = null,
+        int roundRadius = 0)
     {
         var info = new SKImageInfo(width, height, SKColorType.Bgra8888, SKAlphaType.Premul);
         var bmp = new SKBitmap(info);
@@ -48,7 +50,7 @@ public static class FrameRenderer
                 // ID-COOLING style round window: image clipped to a centre circle,
                 // values arranged around it, thin outline marking the display edge.
                 float imageR = minSide * 0.30f;
-                float outlineR = minSide * 0.46f;
+                float outlineR = roundRadius > 0 ? roundRadius : minSide * 0.46f;
 
                 if (background != null)
                 {

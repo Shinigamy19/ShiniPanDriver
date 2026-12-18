@@ -106,9 +106,9 @@ public class ConfigForm : Form
     private int _dragOffsetX, _dragOffsetY;
     private int _dragPlacedIndex = -1;
     private int _resizePlacedIndex = -1;
-    private bool _dragBackground, _resizeBackground;
-    private NumericUpDown? _bgX, _bgY, _bgW, _bgH;
-    private bool _loadingBg;
+    private bool _dragBackground, _resizeBackground, _resizeRing;
+    private NumericUpDown? _bgX, _bgY, _bgW, _bgH, _ringRadius;
+    private bool _loadingBg, _loadingRing;
 
     // Decoded image elements for the preview (keyed by path + file stamp + panel size).
     private readonly Dictionary<string, SKBitmap> _elemCache = new(StringComparer.OrdinalIgnoreCase);
@@ -352,6 +352,7 @@ public class ConfigForm : Form
         _deviceInfo = null;
         _placedList = null; _placedX = null; _placedY = null; _placedW = null; _placedH = null;
         _bgX = _bgY = _bgW = _bgH = null;
+        _ringRadius = null;
         _placedTitle = null; _titleShowYes = null; _titleShowNo = null; _placedWidget = null;
         _placedSize = null; _placedColor = null; _fit = null;
         _gallery = null; _galleryPager = null; _galleryPage = 0;
@@ -754,6 +755,19 @@ public class ConfigForm : Form
         _layout.SelectedIndex = s.Layout == "round" ? 1 : 0;
         _layout.SelectedIndexChanged += (_, _) => { s.Layout = _layout.SelectedIndex == 1 ? "round" : "free"; UpdatePreview(); };
         _rightPanel.Controls.Add(_layout);
+        y += 34;
+
+        // Radius of the round window outline (0 = automatic); also draggable on the ring.
+        AddRightLabel("Aro:", 12, y);
+        _ringRadius = MakeNum(130, y, 0, 999, s.RoundRadius);
+        _ringRadius.ValueChanged += (_, _) =>
+        {
+            if (_loadingRing) return;
+            s.RoundRadius = (int)_ringRadius.Value;
+            UpdatePreview();
+        };
+        var ringHint = new Label { Text = "0 = automático", Location = new Point(210, y + 3), Size = new Size(120, 20), ForeColor = Color.Gray };
+        _rightPanel.Controls.AddRange(new Control[] { _ringRadius, ringHint });
         y += 38;
 
         AddGroupHeader(_rightPanel, "Dispositivo", y);
@@ -1502,6 +1516,16 @@ public class ConfigForm : Form
             return;
         }
 
+        // Round window outline: grab the ring to resize it.
+        var (rw, rh) = GetPanelSize();
+        if (RingAt(ix, iy, rw, rh, out _))
+        {
+            if (Cur.RoundRadius <= 0) Cur.RoundRadius = (int)Math.Round(RingRadius(Cur, rw, rh));
+            _resizeRing = true;
+            _preview.Capture = true;
+            return;
+        }
+
         // Background image: resize from its corner handle, move from its body.
         if (string.IsNullOrEmpty(Cur.Image)) return;
         var (pw, ph) = GetPanelSize();
@@ -1669,6 +1693,22 @@ public class ConfigForm : Form
         return -1;
     }
 
+    /// <summary>Radius of the round window outline as drawn (0 config = automatic).</summary>
+    private static float RingRadius(PanelSettings s, int w, int h) =>
+        s.RoundRadius > 0 ? s.RoundRadius : Math.Min(w, h) * 0.46f;
+
+    /// <summary>True when the point is on the ring stroke; radius is the distance to the centre.</summary>
+    private bool RingAt(int ix, int iy, int w, int h, out int radius)
+    {
+        radius = 0;
+        if (Cur.Layout != "round") return false;
+        double cx = w / 2.0, cy = h / 2.0;
+        double dist = Math.Sqrt((ix - cx) * (ix - cx) + (iy - cy) * (iy - cy));
+        radius = (int)Math.Round(dist);
+        int grab = (int)Math.Max(6, 8 / PreviewScale());
+        return Math.Abs(dist - RingRadius(Cur, w, h)) <= grab;
+    }
+
     /// <summary>Index of the image element whose bottom-right resize handle is under the point, or -1.</summary>
     private int ImageResizeHandleAt(int ix, int iy)
     {
@@ -1697,6 +1737,22 @@ public class ConfigForm : Form
         {
             PanBy(e.X - _panStart.X, e.Y - _panStart.Y);
             _panStart = e.Location;
+            return;
+        }
+        if (_resizeRing)
+        {
+            var (rrx, rry) = PictureBoxToImage(e.X, e.Y);
+            var (rw, rh) = GetPanelSize();
+            double rcx = rw / 2.0, rcy = rh / 2.0;
+            int r = (int)Math.Round(Math.Sqrt((rrx - rcx) * (rrx - rcx) + (rry - rcy) * (rry - rcy)));
+            Cur.RoundRadius = Math.Max(1, Math.Min(Math.Min(rw, rh) / 2 - 2, r));
+            if (_ringRadius != null)
+            {
+                _loadingRing = true;
+                try { _ringRadius.Value = Math.Max(0, Math.Min(999, Cur.RoundRadius)); }
+                finally { _loadingRing = false; }
+            }
+            UpdatePreview();
             return;
         }
         if (_resizeBackground)
@@ -1809,7 +1865,7 @@ public class ConfigForm : Form
         _dragElement = null;
         _dragPlacedIndex = -1;
         _resizePlacedIndex = -1;
-        _dragBackground = _resizeBackground = false;
+        _dragBackground = _resizeBackground = _resizeRing = false;
         if (!_panning) _preview.Capture = false;
     }
 
@@ -1921,7 +1977,7 @@ public class ConfigForm : Form
             using (var frame = FrameRenderer.RenderBitmap(w, h, settings.ShowTitle ? "PANELKIT" : "", viewRot, bg, sensorText,
                 settings.TitleX, settings.TitleY, settings.SensorX, settings.SensorY, settings.ClockX, settings.ClockY,
                 overlay.Count > 0 ? overlay : null, round, settings.Fit, settings.ShowClock,
-                images.Count > 0 ? images : null, bgRect))
+                images.Count > 0 ? images : null, bgRect, settings.RoundRadius))
                 newImg = ToGdi(frame);
 
             // Always compose at the control size with bicubic filtering: PictureBox's own
@@ -1962,6 +2018,16 @@ public class ConfigForm : Form
                     }
                     using var bhb = new SolidBrush(Color.FromArgb(220, 255, 160, 0));
                     g.FillRectangle(bhb, br.Right - 4, br.Bottom - 4, 8, 8);
+                }
+
+                // Round window outline handle (drag the ring to resize it).
+                if (round)
+                {
+                    float rr = RingRadius(settings, w, h);
+                    int rhx = offX + (int)Math.Round((w / 2.0 + rr * 0.7071) * scale);
+                    int rhy = offY + (int)Math.Round((h / 2.0 + rr * 0.7071) * scale);
+                    using var rhb = new SolidBrush(Color.FromArgb(230, 255, 160, 0));
+                    g.FillRectangle(rhb, rhx - 4, rhy - 4, 8, 8);
                 }
             }
             newImg.Dispose();
