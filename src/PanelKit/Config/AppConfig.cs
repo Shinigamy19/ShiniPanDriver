@@ -19,6 +19,12 @@ public class PanelSettings
 
     /// <summary>Radius of the round window outline in panel pixels; 0 = automatic.</summary>
     [JsonPropertyName("roundRadius")] public int RoundRadius { get; set; }
+
+    /// <summary>Draws the round window outline.</summary>
+    [JsonPropertyName("roundRing")] public bool RoundRing { get; set; } = true;
+
+    /// <summary>Ring colour as "#RRGGBB"; null = the default light grey.</summary>
+    [JsonPropertyName("ringColor")] public string? RingColor { get; set; }
     [JsonPropertyName("mode")] public string Mode { get; set; } = "image"; // image | clock | sensors | combined
     [JsonPropertyName("image")] public string? Image { get; set; }
     [JsonPropertyName("imageFolder")] public string? ImageFolder { get; set; }

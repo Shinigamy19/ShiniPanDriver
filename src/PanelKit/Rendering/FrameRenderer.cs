@@ -13,10 +13,11 @@ public static class FrameRenderer
         IReadOnlyList<(string text, int x, int y, string widget, double norm, string? color, float size)>? overlay = null, bool roundFrame = false,
         string fit = "contain", bool showClock = true,
         IReadOnlyList<(SKBitmap bmp, int x, int y, int w, int h)>? images = null, SKRect? backgroundRect = null,
-        int roundRadius = 0)
+        int roundRadius = 0, bool roundRing = true, string? ringColor = null)
     {
         using var bmp = RenderBitmap(width, height, title, rotationDeg, background, sensorText,
-            titleX, titleY, sensorX, sensorY, clockX, clockY, overlay, roundFrame, fit, showClock, images, backgroundRect, roundRadius);
+            titleX, titleY, sensorX, sensorY, clockX, clockY, overlay, roundFrame, fit, showClock, images, backgroundRect,
+            roundRadius, roundRing, ringColor);
         using var img = SKImage.FromBitmap(bmp);
         using var data = img.Encode(SKEncodedImageFormat.Jpeg, 80);
         return data.ToArray();
@@ -28,7 +29,7 @@ public static class FrameRenderer
         IReadOnlyList<(string text, int x, int y, string widget, double norm, string? color, float size)>? overlay = null, bool roundFrame = false,
         string fit = "contain", bool showClock = true,
         IReadOnlyList<(SKBitmap bmp, int x, int y, int w, int h)>? images = null, SKRect? backgroundRect = null,
-        int roundRadius = 0)
+        int roundRadius = 0, bool roundRing = true, string? ringColor = null)
     {
         var info = new SKImageInfo(width, height, SKColorType.Bgra8888, SKAlphaType.Premul);
         var bmp = new SKBitmap(info);
@@ -47,30 +48,33 @@ public static class FrameRenderer
 
             if (roundFrame)
             {
-                // ID-COOLING style round window: image clipped to a centre circle,
-                // values arranged around it, thin outline marking the display edge.
-                float imageR = minSide * 0.30f;
+                // ID-COOLING style round window: the display is the circle marked by the
+                // ring, so the image fills it (or its own rect) instead of a small inner
+                // circle that left a black halo. Values are arranged around it.
                 float outlineR = roundRadius > 0 ? roundRadius : minSide * 0.46f;
 
                 if (background != null)
                 {
                     c.Save();
                     using var clip = new SKPath();
-                    clip.AddCircle(centerPt.X, centerPt.Y, imageR);
+                    clip.AddCircle(centerPt.X, centerPt.Y, outlineR);
                     c.ClipPath(clip, SKClipOperation.Intersect, true);
-                    var dst = backgroundRect ?? new SKRect(centerPt.X - imageR, centerPt.Y - imageR, centerPt.X + imageR, centerPt.Y + imageR);
+                    var dst = backgroundRect ?? new SKRect(0, 0, width, height);
                     DrawFitted(c, background, dst, "cover");
                     c.Restore();
                 }
 
-                using var po = new SKPaint
+                if (roundRing)
                 {
-                    IsAntialias = true,
-                    Style = SKPaintStyle.Stroke,
-                    StrokeWidth = Math.Max(2f, minSide / 80f),
-                    Color = new SKColor(200, 200, 205),
-                };
-                c.DrawCircle(centerPt.X, centerPt.Y, outlineR, po);
+                    using var po = new SKPaint
+                    {
+                        IsAntialias = true,
+                        Style = SKPaintStyle.Stroke,
+                        StrokeWidth = Math.Max(2f, minSide / 80f),
+                        Color = string.IsNullOrWhiteSpace(ringColor) ? new SKColor(200, 200, 205) : ParseColor(ringColor),
+                    };
+                    c.DrawCircle(centerPt.X, centerPt.Y, outlineR, po);
+                }
             }
             else if (background != null)
             {

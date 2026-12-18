@@ -108,6 +108,8 @@ public class ConfigForm : Form
     private int _resizePlacedIndex = -1;
     private bool _dragBackground, _resizeBackground, _resizeRing;
     private NumericUpDown? _bgX, _bgY, _bgW, _bgH, _ringRadius;
+    private CheckBox? _chkRing;
+    private Button? _ringColorBtn;
     private bool _loadingBg, _loadingRing;
 
     // Decoded image elements for the preview (keyed by path + file stamp + panel size).
@@ -352,7 +354,7 @@ public class ConfigForm : Form
         _deviceInfo = null;
         _placedList = null; _placedX = null; _placedY = null; _placedW = null; _placedH = null;
         _bgX = _bgY = _bgW = _bgH = null;
-        _ringRadius = null;
+        _ringRadius = null; _chkRing = null; _ringColorBtn = null;
         _placedTitle = null; _titleShowYes = null; _titleShowNo = null; _placedWidget = null;
         _placedSize = null; _placedColor = null; _fit = null;
         _gallery = null; _galleryPager = null; _galleryPage = 0;
@@ -768,7 +770,15 @@ public class ConfigForm : Form
         };
         var ringHint = new Label { Text = "0 = automático", Location = new Point(210, y + 3), Size = new Size(120, 20), ForeColor = Color.Gray };
         _rightPanel.Controls.AddRange(new Control[] { _ringRadius, ringHint });
-        y += 38;
+        y += 32;
+
+        _chkRing = MakeCheck("Mostrar aro", 12, y, s.RoundRing, 110);
+        _chkRing.CheckedChanged += (_, _) => { s.RoundRing = _chkRing.Checked; UpdatePreview(); };
+        _ringColorBtn = MakeButton("", 130, y - 3, 90, 24);
+        _ringColorBtn.Click += (_, _) => PickRingColor();
+        _rightPanel.Controls.AddRange(new Control[] { _chkRing, _ringColorBtn });
+        ShowRingColor();
+        y += 34;
 
         AddGroupHeader(_rightPanel, "Dispositivo", y);
         y += 26;
@@ -1197,6 +1207,26 @@ public class ConfigForm : Form
         _placedColor.BackColor = Color.FromArgb(c.Red, c.Green, c.Blue);
         _placedColor.ForeColor = c.Red + c.Green + c.Blue > 380 ? Color.Black : Color.White;
         _placedColor.Text = string.IsNullOrEmpty(hex) ? "Blanco" : hex;
+    }
+
+    private void ShowRingColor()
+    {
+        if (_ringColorBtn == null) return;
+        var c = string.IsNullOrWhiteSpace(Cur.RingColor) ? new SkiaSharp.SKColor(200, 200, 205) : FrameRenderer.ParseColor(Cur.RingColor);
+        _ringColorBtn.BackColor = Color.FromArgb(c.Red, c.Green, c.Blue);
+        _ringColorBtn.ForeColor = c.Red + c.Green + c.Blue > 380 ? Color.Black : Color.White;
+        _ringColorBtn.Text = string.IsNullOrWhiteSpace(Cur.RingColor) ? "Auto" : Cur.RingColor;
+    }
+
+    private void PickRingColor()
+    {
+        var s = Cur;
+        var cur = string.IsNullOrWhiteSpace(s.RingColor) ? new SkiaSharp.SKColor(200, 200, 205) : FrameRenderer.ParseColor(s.RingColor);
+        using var dlg = new ColorDialog { FullOpen = true, Color = Color.FromArgb(cur.Red, cur.Green, cur.Blue) };
+        if (dlg.ShowDialog(this) != DialogResult.OK) return;
+        s.RingColor = $"#{dlg.Color.R:X2}{dlg.Color.G:X2}{dlg.Color.B:X2}";
+        ShowRingColor();
+        UpdatePreview();
     }
 
     private void PickPlacedColor()
@@ -1701,7 +1731,7 @@ public class ConfigForm : Form
     private bool RingAt(int ix, int iy, int w, int h, out int radius)
     {
         radius = 0;
-        if (Cur.Layout != "round") return false;
+        if (Cur.Layout != "round" || !Cur.RoundRing) return false;
         double cx = w / 2.0, cy = h / 2.0;
         double dist = Math.Sqrt((ix - cx) * (ix - cx) + (iy - cy) * (iy - cy));
         radius = (int)Math.Round(dist);
@@ -1977,7 +2007,7 @@ public class ConfigForm : Form
             using (var frame = FrameRenderer.RenderBitmap(w, h, settings.ShowTitle ? "PANELKIT" : "", viewRot, bg, sensorText,
                 settings.TitleX, settings.TitleY, settings.SensorX, settings.SensorY, settings.ClockX, settings.ClockY,
                 overlay.Count > 0 ? overlay : null, round, settings.Fit, settings.ShowClock,
-                images.Count > 0 ? images : null, bgRect, settings.RoundRadius))
+                images.Count > 0 ? images : null, bgRect, settings.RoundRadius, settings.RoundRing, settings.RingColor))
                 newImg = ToGdi(frame);
 
             // Always compose at the control size with bicubic filtering: PictureBox's own
@@ -2021,7 +2051,7 @@ public class ConfigForm : Form
                 }
 
                 // Round window outline handle (drag the ring to resize it).
-                if (round)
+                if (round && settings.RoundRing)
                 {
                     float rr = RingRadius(settings, w, h);
                     int rhx = offX + (int)Math.Round((w / 2.0 + rr * 0.7071) * scale);

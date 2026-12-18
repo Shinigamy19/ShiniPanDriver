@@ -26,6 +26,18 @@ public class FrameRendererTests
         Assert.True(RingLit(small, 120, 120, 60), "ring at r=60 missing");
         Assert.False(RingLit(small, 120, 120, 100), "unexpected ring at r=100");
         Assert.True(RingLit(big, 120, 120, 100), "ring at r=100 missing");
+
+        using var none = FrameRenderer.RenderBitmap(240, 240, "", roundFrame: true, roundRadius: 100, roundRing: false);
+        Assert.False(RingLit(none, 120, 120, 100), "ring should be hidden");
+
+        using var red = FrameRenderer.RenderBitmap(240, 240, "", roundFrame: true, roundRadius: 100, ringColor: "#FF0000");
+        bool redLit = false;
+        for (int d = -3; d <= 3; d++)
+        {
+            var q = red.GetPixel(220 + d, 120);
+            if (q.Red > 140 && q.Green < 80) redLit = true;
+        }
+        Assert.True(redLit, "ring should be red");
     }
 
     [Fact]
