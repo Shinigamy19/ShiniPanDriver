@@ -34,6 +34,8 @@ public sealed class GifPlayer : IDisposable
     private readonly int _targetW, _targetH;
     private SKBitmap? _cached;       // GDI+ path: last frame handed out
     private int _cachedIndex = -1;
+    private int _index;             // current frame
+    private DateTime _nextFrame;    // when the next frame is due
 
     // Skia path: frames must be decoded in order (disposal/blending depend on the
     // previous one), so they are decoded once and kept.
@@ -86,6 +88,7 @@ public sealed class GifPlayer : IDisposable
         foreach (var d in _frameDelays) _totalMs += d;
         if (_totalMs <= 0) _totalMs = 100L * Math.Max(1, _frameCount);
         _startTime = DateTime.Now;
+        _nextFrame = _startTime.AddMilliseconds(Math.Max(20, _frameDelays[0]));
     }
 
     /// <summary>
@@ -96,14 +99,15 @@ public sealed class GifPlayer : IDisposable
     {
         if (_disposed) throw new ObjectDisposedException(nameof(GifPlayer));
 
-        long elapsed = (long)(DateTime.Now - _startTime).TotalMilliseconds % _totalMs;
-        int idx = _frameCount - 1;
-        long acc = 0;
-        for (int i = 0; i < _frameCount; i++)
+        var now = DateTime.Now;
+        if (now >= _nextFrame)
         {
-            acc += _frameDelays[i];
-            if (elapsed < acc) { idx = i; break; }
+            // At most one frame per call: when the panel is slower than the media it
+            // plays slightly slower instead of skipping frames (which looks like jumps).
+            _index = (_index + 1) % _frameCount;
+            _nextFrame = now.AddMilliseconds(Math.Max(20, _frameDelays[_index]));
         }
+        int idx = _index;
 
         if (_image != null)
         {
