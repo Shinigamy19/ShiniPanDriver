@@ -112,8 +112,11 @@ public class ConfigForm : Form
     private Button? _ringColorBtn;
     private bool _loadingBg, _loadingRing;
 
-    // Decoded image elements for the preview (keyed by path + file stamp + panel size).
+    // Decoded image elements for the preview (keyed by path + file stamp + panel size):
+    // stills are cached, animated ones keep a player and the last painted frame.
     private readonly Dictionary<string, SKBitmap> _elemCache = new(StringComparer.OrdinalIgnoreCase);
+    private readonly Dictionary<string, GifPlayer> _elemGifs = new(StringComparer.OrdinalIgnoreCase);
+    private readonly Dictionary<string, SKBitmap> _lastElemFrames = new(StringComparer.OrdinalIgnoreCase);
 
     public event Action? ConfigSaved;
 
@@ -233,6 +236,13 @@ public class ConfigForm : Form
                     _lastAnimFrame = frame;
                     repaint = true;
                 }
+            }
+            foreach (var kv in _elemGifs)
+            {
+                var frame = kv.Value.GetCurrentFrame();
+                if (_lastElemFrames.TryGetValue(kv.Key, out var last) && ReferenceEquals(last, frame)) continue;
+                _lastElemFrames[kv.Key] = frame;
+                repaint = true;
             }
             if (repaint) UpdatePreview(pushLive: false);
         };
@@ -1947,7 +1957,7 @@ public class ConfigForm : Form
         SyncBackgroundFields();
     }
 
-    /// <summary>Decoded image elements for the preview, cached per file and panel size.</summary>
+    /// <summary>Decoded image elements for the preview, cached per file and panel size (animated ones too).</summary>
     private List<(SKBitmap bmp, int x, int y, int w, int h)> BuildPreviewImages(PanelSettings settings, int w, int h)
     {
         var list = new List<(SKBitmap bmp, int x, int y, int w, int h)>();
@@ -1955,12 +1965,25 @@ public class ConfigForm : Form
         {
             if (string.IsNullOrEmpty(e.ImagePath)) continue;
             var key = ImgCacheKey(e.ImagePath, w, h);
-            if (!_elemCache.TryGetValue(key, out var bmp))
+            SKBitmap? bmp;
+            if (_elemGifs.TryGetValue(key, out var player)) bmp = player.GetCurrentFrame();
+            else if (_elemCache.TryGetValue(key, out var still)) bmp = still;
+            else
             {
-                bmp = PanelKit.Media.LoadStill(e.ImagePath, w, h);
-                if (bmp == null) continue;
-                _elemCache[key] = bmp;
+                bmp = null;
+                if (PanelKit.Media.IsGif(e.ImagePath) || PanelKit.Media.IsWebp(e.ImagePath))
+                {
+                    var (stillFrame, gif) = PanelKit.Media.Load(e.ImagePath, w, h);
+                    if (gif != null) { _elemGifs[key] = gif; bmp = gif.GetCurrentFrame(); }
+                    else if (stillFrame != null) { _elemCache[key] = stillFrame; bmp = stillFrame; }
+                }
+                else
+                {
+                    bmp = PanelKit.Media.LoadStill(e.ImagePath, w, h);
+                    if (bmp != null) _elemCache[key] = bmp;
+                }
             }
+            if (bmp == null) continue;
             list.Add((bmp, e.X, e.Y, e.W, e.H));
         }
         return list;
@@ -2126,6 +2149,9 @@ public class ConfigForm : Form
         foreach (var t in _thumbs.Values) t?.Dispose();
         foreach (var b in _elemCache.Values) b.Dispose();
         _elemCache.Clear();
+        foreach (var g in _elemGifs.Values) g.Dispose();
+        _elemGifs.Clear();
+        _lastElemFrames.Clear();
         _preview.Image?.Dispose();
         base.OnFormClosed(e);
     }

@@ -34,22 +34,36 @@ public class BackendState : IDisposable
     // The device is slower than the configured fps and we already said so in the log.
     public bool CapLogged;
 
-    // Decoded image elements, keyed by file path (scaled to the panel once).
+    // Decoded image elements, keyed by file path: stills, or animated players.
     private readonly Dictionary<string, SKBitmap> _elementImages = new(StringComparer.OrdinalIgnoreCase);
+    private readonly Dictionary<string, GifPlayer> _elementGifs = new(StringComparer.OrdinalIgnoreCase);
 
-    /// <summary>Image elements ready to draw: decoded once per file, positioned and sized.</summary>
+    /// <summary>Image elements ready to draw: decoded once per file, animated ones at their current frame.</summary>
     public List<(SKBitmap bmp, int x, int y, int w, int h)> BuildImageOverlay()
     {
         var list = new List<(SKBitmap bmp, int x, int y, int w, int h)>();
         foreach (var e in Settings.Elements)
         {
             if (string.IsNullOrEmpty(e.ImagePath)) continue;
-            if (!_elementImages.TryGetValue(e.ImagePath, out var bmp))
+            SKBitmap? bmp;
+            if (_elementGifs.TryGetValue(e.ImagePath, out var player)) bmp = player.GetCurrentFrame();
+            else if (_elementImages.TryGetValue(e.ImagePath, out var still)) bmp = still;
+            else
             {
-                bmp = Media.LoadStill(e.ImagePath, Backend.Width, Backend.Height);
-                if (bmp == null) continue;
-                _elementImages[e.ImagePath] = bmp;
+                bmp = null;
+                if (Media.IsGif(e.ImagePath) || Media.IsWebp(e.ImagePath))
+                {
+                    var (stillFrame, gif) = Media.Load(e.ImagePath, Backend.Width, Backend.Height);
+                    if (gif != null) { _elementGifs[e.ImagePath] = gif; bmp = gif.GetCurrentFrame(); }
+                    else if (stillFrame != null) { _elementImages[e.ImagePath] = stillFrame; bmp = stillFrame; }
+                }
+                else
+                {
+                    bmp = Media.LoadStill(e.ImagePath, Backend.Width, Backend.Height);
+                    if (bmp != null) _elementImages[e.ImagePath] = bmp;
+                }
             }
+            if (bmp == null) continue;
             list.Add((bmp, e.X, e.Y, e.W, e.H));
         }
         return list;
@@ -91,6 +105,8 @@ public class BackendState : IDisposable
         // Image elements may have changed path: decode them again.
         foreach (var bmp in _elementImages.Values) bmp.Dispose();
         _elementImages.Clear();
+        foreach (var gif in _elementGifs.Values) gif.Dispose();
+        _elementGifs.Clear();
         LastKey = null;
         NextFrame = DateTime.MinValue;
         CapLogged = false;
@@ -115,6 +131,8 @@ public class BackendState : IDisposable
         GifPlayer?.Dispose();
         foreach (var bmp in _elementImages.Values) bmp.Dispose();
         _elementImages.Clear();
+        foreach (var gif in _elementGifs.Values) gif.Dispose();
+        _elementGifs.Clear();
     }
 }
 
@@ -413,7 +431,8 @@ public static class PanelRunner
                     }
                     if (round) key.Append("|ring:").Append(settings.RoundRadius).Append(settings.RoundRing).Append(settings.RingColor);
                     foreach (var o in overlay) key.Append('|').Append(o.text).Append(o.norm.ToString("F2"));
-                    foreach (var im in images) key.Append("|im:").Append(im.bmp.Width).Append('x').Append(im.bmp.Height)
+                    // The bitmap identity changes with every animation frame, so animated elements repaint.
+                    foreach (var im in images) key.Append("|im:").Append(System.Runtime.CompilerServices.RuntimeHelpers.GetHashCode(im.bmp))
                         .Append(',').Append(im.x).Append(',').Append(im.y).Append(',').Append(im.w).Append(',').Append(im.h);
                     var k = key.ToString();
 
