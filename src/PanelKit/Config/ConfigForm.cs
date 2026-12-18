@@ -73,7 +73,9 @@ public class ConfigForm : Form
     private GifPlayer? _previewGif;
     private SKBitmap? _lastAnimFrame;
     private int _lastSnapVersion;
-    private readonly System.Windows.Forms.Timer _animTimer = new() { Interval = 80 };
+    // 60 Hz check, but it only repaints when a frame actually changed: slow media
+    // costs nothing and fast media (25-30 fps) no longer skips frames.
+    private readonly System.Windows.Forms.Timer _animTimer = new() { Interval = 16 };
     private readonly Dictionary<string, Image?> _thumbs = new(StringComparer.OrdinalIgnoreCase);
 
     // Thumbnail size (file list and gallery tiles), driven from the status bar.
