@@ -73,6 +73,15 @@ public class PlacedElement
     /// as-is instead of the automatic circle position.
     /// </summary>
     [JsonPropertyName("pinned")] public bool Pinned { get; set; }
+
+    /// <summary>When set, the element draws this image file instead of a measurement.</summary>
+    [JsonPropertyName("imagePath")] public string? ImagePath { get; set; }
+
+    /// <summary>Image width in panel pixels; 0 = the image's own size.</summary>
+    [JsonPropertyName("w")] public int W { get; set; }
+
+    /// <summary>Image height in panel pixels; 0 = the image's own size.</summary>
+    [JsonPropertyName("h")] public int H { get; set; }
 }
 
 public class AppConfig

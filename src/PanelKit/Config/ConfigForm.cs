@@ -57,7 +57,7 @@ public class ConfigForm : Form
     private CheckBox? _chkShowTitle, _chkShowClock;
     private TextBox? _deviceInfo;
     private ListBox? _placedList;
-    private NumericUpDown? _placedX, _placedY;
+    private NumericUpDown? _placedX, _placedY, _placedW, _placedH;
     private TextBox? _placedTitle;
     private RadioButton? _titleShowYes, _titleShowNo;
     private ComboBox? _placedWidget;
@@ -105,6 +105,10 @@ public class ConfigForm : Form
     private string? _dragElement;
     private int _dragOffsetX, _dragOffsetY;
     private int _dragPlacedIndex = -1;
+    private int _resizePlacedIndex = -1;
+
+    // Decoded image elements for the preview (keyed by path + file stamp + panel size).
+    private readonly Dictionary<string, SKBitmap> _elemCache = new(StringComparer.OrdinalIgnoreCase);
 
     public event Action? ConfigSaved;
 
@@ -343,7 +347,7 @@ public class ConfigForm : Form
         _titleX = _titleY = _sensorX = _sensorY = _clockX = _clockY = null;
         _chkShowTitle = _chkShowClock = null;
         _deviceInfo = null;
-        _placedList = null; _placedX = null; _placedY = null;
+        _placedList = null; _placedX = null; _placedY = null; _placedW = null; _placedH = null;
         _placedTitle = null; _titleShowYes = null; _titleShowNo = null; _placedWidget = null;
         _placedSize = null; _placedColor = null; _fit = null;
         _gallery = null; _galleryPager = null; _galleryPage = 0;
@@ -596,6 +600,16 @@ public class ConfigForm : Form
         _rightPanel.Controls.AddRange(new Control[] { _placedX, _placedY, _placedSize });
         y += 32;
 
+        // Size of image elements (0 = the image's own size).
+        AddRightLabel("Ancho:", 12, y);
+        _placedW = MakeNum(72, y, 0, 9999, 0);
+        AddRightLabel("Alto:", 160, y);
+        _placedH = MakeNum(210, y, 0, 9999, 0);
+        _placedW.ValueChanged += (_, _) => UpdateSelectedPlaced();
+        _placedH.ValueChanged += (_, _) => UpdateSelectedPlaced();
+        _rightPanel.Controls.AddRange(new Control[] { _placedW, _placedH });
+        y += 32;
+
         AddRightLabel("Título:", 12, y);
         _placedTitle = new TextBox
         {
@@ -649,7 +663,9 @@ public class ConfigForm : Form
 
         var btnRemove = MakeButton("Quitar elemento", 8, y, 150, 26);
         btnRemove.Click += (_, _) => RemoveSelectedPlaced();
-        _rightPanel.Controls.Add(btnRemove);
+        var btnAddImage = MakeButton("Agregar imagen...", 166, y, 150, 26);
+        btnAddImage.Click += (_, _) => AddImageElement();
+        _rightPanel.Controls.AddRange(new Control[] { btnRemove, btnAddImage });
         y += 38;
 
         AddGroupHeader(_rightPanel, "Posiciones del texto", y);
@@ -969,6 +985,8 @@ public class ConfigForm : Form
     /// <summary>Vendor-style list entry: label, coords and any non-default flags.</summary>
     private static string PlacedListLabel(PlacedElement e)
     {
+        if (!string.IsNullOrEmpty(e.ImagePath))
+            return $"{Path.GetFileName(e.ImagePath)}  [{e.W}x{e.H}]  ({e.X},{e.Y})";
         var m = Measurements.Find(e.Id);
         string label = m?.Label ?? e.Id;
         if (!e.ShowTitle) label += "  [sin título]";
@@ -992,6 +1010,8 @@ public class ConfigForm : Form
         {
             _placedX.Value = Math.Max(-1, Math.Min(9999, e.X));
             _placedY.Value = Math.Max(-1, Math.Min(9999, e.Y));
+            if (_placedW != null) _placedW.Value = Math.Max(0, Math.Min(9999, e.W));
+            if (_placedH != null) _placedH.Value = Math.Max(0, Math.Min(9999, e.H));
             if (_placedTitle != null) _placedTitle.Text = e.Title ?? "";
             if (_titleShowYes != null) _titleShowYes.Checked = e.ShowTitle;
             if (_titleShowNo != null) _titleShowNo.Checked = !e.ShowTitle;
@@ -1011,6 +1031,8 @@ public class ConfigForm : Form
         var el = Cur.Elements[i];
         el.X = (int)_placedX.Value;
         el.Y = (int)_placedY.Value;
+        if (_placedW != null) el.W = (int)_placedW.Value;
+        if (_placedH != null) el.H = (int)_placedH.Value;
         if (_placedTitle != null) el.Title = _placedTitle.Text;
         if (_titleShowYes != null) el.ShowTitle = _titleShowYes.Checked;
         if (_placedWidget != null && _placedWidget.SelectedIndex >= 0)
@@ -1019,6 +1041,25 @@ public class ConfigForm : Form
 
         var m = Measurements.Find(el.Id);
         _placedList.Items[i] = PlacedListLabel(el);
+        UpdatePreview();
+    }
+
+    /// <summary>Adds an image element: a picture placed on the panel, movable and resizable.</summary>
+    private void AddImageElement()
+    {
+        using var dlg = new OpenFileDialog
+        {
+            Filter = "Imágenes|*.png;*.jpg;*.jpeg;*.bmp;*.gif;*.webp|Todos|*.*",
+        };
+        if (dlg.ShowDialog(this) != DialogResult.OK) return;
+
+        var (pw, ph) = GetPanelSize();
+        int dw = Math.Max(20, pw / 3);
+        int dh = dw;
+        using (var still = PanelKit.Media.LoadStill(dlg.FileName, pw, ph))
+            if (still != null) dh = Math.Max(10, (int)((long)dw * still.Height / Math.Max(1, still.Width)));
+        Cur.Elements.Add(new PlacedElement { ImagePath = dlg.FileName, X = 10, Y = 10, W = dw, H = dh });
+        RefreshPlacedList(Cur.Elements.Count - 1);
         UpdatePreview();
     }
 
@@ -1392,6 +1433,16 @@ public class ConfigForm : Form
 
         // Placed elements take priority (hit test in image coords against the drawn anchor)
         var (ix, iy) = PictureBoxToImage(e.X, e.Y);
+
+        // Image elements resize from their bottom-right handle.
+        int grip = ImageResizeHandleAt(ix, iy);
+        if (grip >= 0)
+        {
+            _resizePlacedIndex = grip;
+            if (_placedList != null && grip < _placedList.Items.Count) _placedList.SelectedIndex = grip;
+            return;
+        }
+
         int hit = FindPlacedElementAt(ix, iy, out int anchorX, out int anchorY);
         if (hit >= 0)
         {
@@ -1481,10 +1532,24 @@ public class ConfigForm : Form
         SetZoom(PreviewScale() * (e.Delta > 0 ? 1.1 : 1 / 1.1));
     }
 
+    /// <summary>Size an image element occupies: its W/H, or the decoded image's own.</summary>
+    private (int w, int h) ImageElementSize(PlacedElement e)
+    {
+        int bw = 0, bh = 0;
+        if (!string.IsNullOrEmpty(e.ImagePath))
+        {
+            var (pw, ph) = GetPanelSize();
+            var key = ImgCacheKey(e.ImagePath, pw, ph);
+            if (_elemCache.TryGetValue(key, out var bmp)) { bw = bmp.Width; bh = bmp.Height; }
+        }
+        return (e.W > 0 ? e.W : Math.Max(1, bw), e.H > 0 ? e.H : Math.Max(1, bh));
+    }
+
     /// <summary>
     /// Hit test in image coordinates against what is actually drawn (round layout
-    /// spreads elements on a circle, ignoring stored X/Y), approximating each
-    /// widget's real extent. Returns the topmost match and its drawn anchor.
+    /// spreads measurements on a circle, ignoring stored X/Y; images keep their
+    /// rect), approximating each widget's real extent. Returns the topmost match
+    /// and its drawn anchor.
     /// </summary>
     private int FindPlacedElementAt(int ix, int iy, out int anchorX, out int anchorY)
     {
@@ -1493,35 +1558,68 @@ public class ConfigForm : Form
         bool round = Cur.Layout == "round";
         var snap = PanelRunner.LatestSnapshot ?? Measurements.Sample();
         var items = Measurements.ElementLayout(Cur.Elements, snap, Cur.Layout, w, h);
-        for (int i = items.Count - 1; i >= 0; i--)
+        var anchorByElem = new Dictionary<PlacedElement, (int x, int y)>();
+        foreach (var it in items) anchorByElem[it.e] = (it.x, it.y);
+
+        for (int i = Cur.Elements.Count - 1; i >= 0; i--)
         {
-            var it = items[i];
-            float fs = it.e.FontSize > 0 ? it.e.FontSize
+            var e = Cur.Elements[i];
+            if (!string.IsNullOrEmpty(e.ImagePath))
+            {
+                var (dw, dh) = ImageElementSize(e);
+                if (ix >= e.X - 4 && ix <= e.X + dw + 4 && iy >= e.Y - 4 && iy <= e.Y + dh + 4)
+                {
+                    anchorX = e.X;
+                    anchorY = e.Y;
+                    return i;
+                }
+                continue;
+            }
+            if (!anchorByElem.TryGetValue(e, out var pos)) continue;
+
+            var m = Measurements.Find(e.Id);
+            string text = m != null && e.ShowTitle ? $"{e.Title}: {m.Format(snap)}" : m?.Format(snap) ?? "";
+            float fs = e.FontSize > 0 ? e.FontSize
                 : round ? Math.Max(13f, Math.Min(w, h) / 18f) : Math.Max(16, w / 30);
             float trackW = Math.Max(80, fs * 7);
-            float textW = Math.Max(20, it.text.Length * fs * 0.55f);
+            float textW = Math.Max(20, text.Length * fs * 0.55f);
+            string widget = e.Widget == "bar" || e.Widget == "gauge" ? e.Widget : "text";
             bool hit;
-            if (it.widget == "gauge")
+            if (widget == "gauge")
             {
                 float r = Math.Max(26, fs * 2.2f);
-                hit = Math.Abs(ix - it.x) <= r && Math.Abs(iy - it.y) <= r;
+                hit = Math.Abs(ix - pos.x) <= r && Math.Abs(iy - pos.y) <= r;
             }
-            else if (it.widget == "bar")
+            else if (widget == "bar")
             {
                 hit = round
-                    ? Math.Abs(ix - it.x) <= trackW / 2 + 6 && iy >= it.y - fs && iy <= it.y + fs
-                    : ix >= it.x - 6 && ix <= it.x + trackW + 6 && iy >= it.y - fs && iy <= it.y + fs;
+                    ? Math.Abs(ix - pos.x) <= trackW / 2 + 6 && iy >= pos.y - fs && iy <= pos.y + fs
+                    : ix >= pos.x - 6 && ix <= pos.x + trackW + 6 && iy >= pos.y - fs && iy <= pos.y + fs;
             }
             else
             {
                 hit = round
-                    ? Math.Abs(ix - it.x) <= textW / 2 + 4 && Math.Abs(iy - it.y) <= fs
-                    : ix >= it.x - 4 && ix <= it.x + textW + 4 && Math.Abs(iy - it.y) <= fs;
+                    ? Math.Abs(ix - pos.x) <= textW / 2 + 4 && Math.Abs(iy - pos.y) <= fs
+                    : ix >= pos.x - 4 && ix <= pos.x + textW + 4 && Math.Abs(iy - pos.y) <= fs;
             }
             if (!hit) continue;
-            anchorX = it.x;
-            anchorY = it.y;
-            return Cur.Elements.IndexOf(it.e);
+            anchorX = pos.x;
+            anchorY = pos.y;
+            return i;
+        }
+        return -1;
+    }
+
+    /// <summary>Index of the image element whose bottom-right resize handle is under the point, or -1.</summary>
+    private int ImageResizeHandleAt(int ix, int iy)
+    {
+        int grab = (int)Math.Max(6, 10 / PreviewScale());
+        for (int i = Cur.Elements.Count - 1; i >= 0; i--)
+        {
+            var e = Cur.Elements[i];
+            if (string.IsNullOrEmpty(e.ImagePath)) continue;
+            var (dw, dh) = ImageElementSize(e);
+            if (Math.Abs(ix - (e.X + dw)) <= grab && Math.Abs(iy - (e.Y + dh)) <= grab) return i;
         }
         return -1;
     }
@@ -1532,6 +1630,29 @@ public class ConfigForm : Form
         {
             PanBy(e.X - _panStart.X, e.Y - _panStart.Y);
             _panStart = e.Location;
+            return;
+        }
+        if (_resizePlacedIndex >= 0 && _resizePlacedIndex < Cur.Elements.Count)
+        {
+            var (rix, riy) = PictureBoxToImage(e.X, e.Y);
+            var rel = Cur.Elements[_resizePlacedIndex];
+            int newW = Math.Max(8, rix - rel.X);
+            int newH = Math.Max(8, riy - rel.Y);
+            rel.W = newW;
+            rel.H = newH;
+            if (_placedList != null && _placedList.SelectedIndex == _resizePlacedIndex)
+            {
+                // Suppress write-back: it would re-apply the stale control values.
+                _loadingPlaced = true;
+                try
+                {
+                    if (_placedW != null) _placedW.Value = Math.Max(0, Math.Min(9999, newW));
+                    if (_placedH != null) _placedH.Value = Math.Max(0, Math.Min(9999, newH));
+                }
+                finally { _loadingPlaced = false; }
+                _placedList.Items[_resizePlacedIndex] = PlacedListLabel(rel);
+            }
+            UpdatePreview();
             return;
         }
         if (_dragPlacedIndex >= 0)
@@ -1602,9 +1723,36 @@ public class ConfigForm : Form
         }
         _dragElement = null;
         _dragPlacedIndex = -1;
+        _resizePlacedIndex = -1;
     }
 
     // ---------- Preview ----------
+
+    private static string ImgCacheKey(string path, int w, int h)
+    {
+        long ticks = 0;
+        try { ticks = File.GetLastWriteTimeUtc(path).Ticks; } catch { }
+        return $"{path}|{ticks}|{w}x{h}";
+    }
+
+    /// <summary>Decoded image elements for the preview, cached per file and panel size.</summary>
+    private List<(SKBitmap bmp, int x, int y, int w, int h)> BuildPreviewImages(PanelSettings settings, int w, int h)
+    {
+        var list = new List<(SKBitmap bmp, int x, int y, int w, int h)>();
+        foreach (var e in settings.Elements)
+        {
+            if (string.IsNullOrEmpty(e.ImagePath)) continue;
+            var key = ImgCacheKey(e.ImagePath, w, h);
+            if (!_elemCache.TryGetValue(key, out var bmp))
+            {
+                bmp = PanelKit.Media.LoadStill(e.ImagePath, w, h);
+                if (bmp == null) continue;
+                _elemCache[key] = bmp;
+            }
+            list.Add((bmp, e.X, e.Y, e.W, e.H));
+        }
+        return list;
+    }
 
     private void UpdatePreview(bool pushLive = true)
     {
@@ -1642,10 +1790,12 @@ public class ConfigForm : Form
             bool round = settings.Layout == "round";
             var overlay = Measurements.BuildOverlay(settings.Elements, snap, settings.Layout, w, h);
             if (overlay.Count > 0) sensorText = null;
+            var images = BuildPreviewImages(settings, w, h);
             Bitmap newImg;
             using (var frame = FrameRenderer.RenderBitmap(w, h, settings.ShowTitle ? "PANELKIT" : "", viewRot, bg, sensorText,
                 settings.TitleX, settings.TitleY, settings.SensorX, settings.SensorY, settings.ClockX, settings.ClockY,
-                overlay.Count > 0 ? overlay : null, round, settings.Fit, settings.ShowClock))
+                overlay.Count > 0 ? overlay : null, round, settings.Fit, settings.ShowClock,
+                images.Count > 0 ? images : null))
                 newImg = ToGdi(frame);
 
             // Always compose at the control size with bicubic filtering: PictureBox's own
@@ -1658,6 +1808,20 @@ public class ConfigForm : Form
                 g.InterpolationMode = System.Drawing.Drawing2D.InterpolationMode.HighQualityBicubic;
                 g.PixelOffsetMode = System.Drawing.Drawing2D.PixelOffsetMode.HighQuality;
                 g.DrawImage(newImg, new Rectangle(offX, offY, (int)Math.Round(w * scale), (int)Math.Round(h * scale)));
+
+                // Selection chrome for image elements: dashed outline + resize handle.
+                foreach (var e in settings.Elements)
+                {
+                    if (string.IsNullOrEmpty(e.ImagePath)) continue;
+                    var (dw, dh) = ImageElementSize(e);
+                    var r = new Rectangle(
+                        offX + (int)Math.Round(e.X * scale), offY + (int)Math.Round(e.Y * scale),
+                        Math.Max(2, (int)Math.Round(dw * scale)), Math.Max(2, (int)Math.Round(dh * scale)));
+                    using var pen = new Pen(Color.FromArgb(150, 255, 255, 255)) { DashStyle = System.Drawing.Drawing2D.DashStyle.Dash };
+                    g.DrawRectangle(pen, r);
+                    using var hb = new SolidBrush(Color.FromArgb(230, 0, 160, 255));
+                    g.FillRectangle(hb, r.Right - 4, r.Bottom - 4, 8, 8);
+                }
             }
             newImg.Dispose();
 
@@ -1717,6 +1881,8 @@ public class ConfigForm : Form
         if (!_saved) PanelRunner.SetLive(null, null);
         _bgCache?.Dispose();
         foreach (var t in _thumbs.Values) t?.Dispose();
+        foreach (var b in _elemCache.Values) b.Dispose();
+        _elemCache.Clear();
         _preview.Image?.Dispose();
         base.OnFormClosed(e);
     }

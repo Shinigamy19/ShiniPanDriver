@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using System.IO;
 using PanelKit.Rendering;
 using SkiaSharp;
@@ -8,6 +9,18 @@ namespace PanelKit.Tests;
 
 public class FrameRendererTests
 {
+    [Fact]
+    public void RenderBitmap_DrawsImageOverlay()
+    {
+        using var src = new SKBitmap(8, 8);
+        using (var c = new SKCanvas(src)) c.Clear(new SKColor(255, 0, 0));
+        using var frame = FrameRenderer.RenderBitmap(240, 240, "", 0,
+            images: new List<(SKBitmap, int, int, int, int)> { (src, 100, 100, 8, 8) });
+
+        var p = frame.GetPixel(104, 104);
+        Assert.True(p.Red > 200 && p.Green < 40 && p.Blue < 40, $"expected red, got {p}");
+    }
+
     [Theory]
     [InlineData(240, 240)]
     [InlineData(462, 1920)]

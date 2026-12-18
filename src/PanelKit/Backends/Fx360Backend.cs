@@ -117,7 +117,9 @@ public sealed class Fx360Backend : IPanelBackend
         _running = false;
         _signal.Set();
         try { _worker?.Join(2000); } catch { }
+        // Clear the image, then kill the backlight: DIS alone leaves it lit.
         try { _stream?.Write(Fx360Frame.DisReport(), 0, Fx360Frame.ReportSize); } catch { }
+        try { _stream?.Write(Fx360Frame.LigReport(0), 0, Fx360Frame.ReportSize); } catch { }
         try { _stream?.Close(); _stream?.Dispose(); } catch { }
         _stream = null;
     }

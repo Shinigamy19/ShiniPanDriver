@@ -311,6 +311,25 @@ public class MeasurementTests
     }
 
     [Fact]
+    public void PlacedElement_ImageFields_Serialize()
+    {
+        var cfg = new AppConfig();
+        cfg.Fx.Elements.Add(new PlacedElement { ImagePath = @"C:\img.png", X = 1, Y = 2, W = 30, H = 40 });
+        var path = Path.Combine(Path.GetTempPath(), $"panelkit_test_{System.Guid.NewGuid():N}.json");
+        try
+        {
+            cfg.Save(path);
+            var loaded = AppConfig.Load(path);
+            Assert.Equal(@"C:\img.png", loaded.Fx.Elements[0].ImagePath);
+            Assert.Equal((30, 40), (loaded.Fx.Elements[0].W, loaded.Fx.Elements[0].H));
+        }
+        finally
+        {
+            if (File.Exists(path)) File.Delete(path);
+        }
+    }
+
+    [Fact]
     public void PlacedElement_Pinned_Serializes()
     {
         var cfg = new AppConfig();

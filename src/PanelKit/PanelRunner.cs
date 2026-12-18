@@ -34,6 +34,27 @@ public class BackendState : IDisposable
     // The device is slower than the configured fps and we already said so in the log.
     public bool CapLogged;
 
+    // Decoded image elements, keyed by file path (scaled to the panel once).
+    private readonly Dictionary<string, SKBitmap> _elementImages = new(StringComparer.OrdinalIgnoreCase);
+
+    /// <summary>Image elements ready to draw: decoded once per file, positioned and sized.</summary>
+    public List<(SKBitmap bmp, int x, int y, int w, int h)> BuildImageOverlay()
+    {
+        var list = new List<(SKBitmap bmp, int x, int y, int w, int h)>();
+        foreach (var e in Settings.Elements)
+        {
+            if (string.IsNullOrEmpty(e.ImagePath)) continue;
+            if (!_elementImages.TryGetValue(e.ImagePath, out var bmp))
+            {
+                bmp = Media.LoadStill(e.ImagePath, Backend.Width, Backend.Height);
+                if (bmp == null) continue;
+                _elementImages[e.ImagePath] = bmp;
+            }
+            list.Add((bmp, e.X, e.Y, e.W, e.H));
+        }
+        return list;
+    }
+
     public BackendState(IPanelBackend backend, PanelSettings settings, bool isTx, Action<string> log)
     {
         Backend = backend;
@@ -67,6 +88,9 @@ public class BackendState : IDisposable
         if (s.ImageFolder != prev.ImageFolder) { _slides = Media.ListImages(s.ImageFolder); _slideIdx = -1; _nextSlide = DateTime.MinValue; }
         if (s.Image != prev.Image) { LoadMedia(log); _nextSlide = DateTime.MinValue; }
         if (s.Brightness != prev.Brightness) try { Backend.SetBrightness(s.Brightness); } catch { }
+        // Image elements may have changed path: decode them again.
+        foreach (var bmp in _elementImages.Values) bmp.Dispose();
+        _elementImages.Clear();
         LastKey = null;
         NextFrame = DateTime.MinValue;
         CapLogged = false;
@@ -89,6 +113,8 @@ public class BackendState : IDisposable
     {
         Background?.Dispose();
         GifPlayer?.Dispose();
+        foreach (var bmp in _elementImages.Values) bmp.Dispose();
+        _elementImages.Clear();
     }
 }
 
@@ -373,11 +399,14 @@ public static class PanelRunner
 
                     bool round = settings.Layout == "round";
                     var bg = state.GetCurrentBackground();
+                    var images = state.BuildImageOverlay();
 
                     // Everything that can change the picture; the clock chrome only exists outside round mode.
                     key.Clear().Append(bg == null ? 0 : System.Runtime.CompilerServices.RuntimeHelpers.GetHashCode(bg))
                         .Append('|').Append(sensorText).Append('|').Append(round || !settings.ShowClock ? "" : now.ToString("HH:mm:ss")).Append(settings.ShowTitle);
                     foreach (var o in overlay) key.Append('|').Append(o.text).Append(o.norm.ToString("F2"));
+                    foreach (var im in images) key.Append("|im:").Append(im.bmp.Width).Append('x').Append(im.bmp.Height)
+                        .Append(',').Append(im.x).Append(',').Append(im.y).Append(',').Append(im.w).Append(',').Append(im.h);
                     var k = key.ToString();
 
                     if (k == state.LastKey && state.LastJpeg != null)
@@ -389,7 +418,8 @@ public static class PanelRunner
                     {
                         var jpeg = FrameRenderer.Render(b.Width, b.Height, settings.ShowTitle ? "PANELKIT" : "", rot, bg, sensorText,
                             settings.TitleX, settings.TitleY, settings.SensorX, settings.SensorY, settings.ClockX, settings.ClockY,
-                            overlay.Count > 0 ? overlay : null, round, settings.Fit, settings.ShowClock);
+                            overlay.Count > 0 ? overlay : null, round, settings.Fit, settings.ShowClock,
+                            images.Count > 0 ? images : null);
                         pending.Add((b, jpeg));
                         state.LastKey = k;
                         state.LastJpeg = jpeg;

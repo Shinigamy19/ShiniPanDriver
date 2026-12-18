@@ -11,10 +11,11 @@ public static class FrameRenderer
     public static byte[] Render(int width, int height, string title = "PANELKIT", int rotationDeg = 0, SKBitmap? background = null, string? sensorText = null,
         int titleX = -1, int titleY = -1, int sensorX = -1, int sensorY = -1, int clockX = -1, int clockY = -1,
         IReadOnlyList<(string text, int x, int y, string widget, double norm, string? color, float size)>? overlay = null, bool roundFrame = false,
-        string fit = "contain", bool showClock = true)
+        string fit = "contain", bool showClock = true,
+        IReadOnlyList<(SKBitmap bmp, int x, int y, int w, int h)>? images = null)
     {
         using var bmp = RenderBitmap(width, height, title, rotationDeg, background, sensorText,
-            titleX, titleY, sensorX, sensorY, clockX, clockY, overlay, roundFrame, fit, showClock);
+            titleX, titleY, sensorX, sensorY, clockX, clockY, overlay, roundFrame, fit, showClock, images);
         using var img = SKImage.FromBitmap(bmp);
         using var data = img.Encode(SKEncodedImageFormat.Jpeg, 80);
         return data.ToArray();
@@ -24,7 +25,8 @@ public static class FrameRenderer
     public static SKBitmap RenderBitmap(int width, int height, string title = "PANELKIT", int rotationDeg = 0, SKBitmap? background = null, string? sensorText = null,
         int titleX = -1, int titleY = -1, int sensorX = -1, int sensorY = -1, int clockX = -1, int clockY = -1,
         IReadOnlyList<(string text, int x, int y, string widget, double norm, string? color, float size)>? overlay = null, bool roundFrame = false,
-        string fit = "contain", bool showClock = true)
+        string fit = "contain", bool showClock = true,
+        IReadOnlyList<(SKBitmap bmp, int x, int y, int w, int h)>? images = null)
     {
         var info = new SKImageInfo(width, height, SKColorType.Bgra8888, SKAlphaType.Premul);
         var bmp = new SKBitmap(info);
@@ -78,6 +80,18 @@ public static class FrameRenderer
                 p.Color = new SKColor(255, 120, 0);
                 c.DrawRect(new SKRect(0, 0, width, Math.Min(120, height / 6)), p);
                 c.DrawRect(new SKRect(0, height - Math.Min(120, height / 6), width, height), p);
+            }
+
+            if (images != null)
+            {
+                // User-placed images: fill their rectangle without distorting them.
+                foreach (var (ibmp, ix, iy, iw, ih) in images)
+                {
+                    if (ibmp == null) continue;
+                    int dw = iw > 0 ? iw : ibmp.Width;
+                    int dh = ih > 0 ? ih : ibmp.Height;
+                    DrawFitted(c, ibmp, new SKRect(ix, iy, ix + dw, iy + dh), "cover");
+                }
             }
 
             using var p2 = new SKPaint { IsAntialias = true };

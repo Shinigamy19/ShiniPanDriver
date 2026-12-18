@@ -38,6 +38,33 @@ public class LiveSettingsTests
     }
 
     [Fact]
+    public void BuildImageOverlay_DecodesImageElementsAndSkipsMissingFiles()
+    {
+        var path = System.IO.Path.Combine(System.IO.Path.GetTempPath(), $"panelkit_img_{System.Guid.NewGuid():N}.png");
+        using (var bmp = new SkiaSharp.SKBitmap(4, 4))
+        using (var img = SkiaSharp.SKImage.FromBitmap(bmp))
+        using (var data = img.Encode(SkiaSharp.SKEncodedImageFormat.Png, 100))
+            System.IO.File.WriteAllBytes(path, data.ToArray());
+        try
+        {
+            var settings = new PanelSettings();
+            settings.Elements.Add(new PlacedElement { ImagePath = path, X = 5, Y = 6, W = 7, H = 8 });
+            settings.Elements.Add(new PlacedElement { ImagePath = path + ".missing", X = 0, Y = 0 });
+            using var state = new BackendState(new FakeBackend(), settings, false, _ => { });
+
+            var items = state.BuildImageOverlay();
+
+            Assert.Single(items);
+            Assert.Equal((5, 6, 7, 8), (items[0].x, items[0].y, items[0].w, items[0].h));
+            Assert.Equal(4, items[0].bmp.Width);
+        }
+        finally
+        {
+            System.IO.File.Delete(path);
+        }
+    }
+
+    [Fact]
     public void Adopt_SwapsSettingsAndBecomesTheNewOriginal()
     {
         var backend = new FakeBackend();
