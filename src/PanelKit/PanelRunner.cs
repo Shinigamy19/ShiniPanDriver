@@ -316,25 +316,36 @@ public static class PanelRunner
         }
 
         var states = new List<BackendState>();
-        if (cfg.Tx.Enabled)
+
+        // Panels can be unplugged or replugged at any time: opening is retried below.
+        BackendState? OpenTx(bool warn)
         {
             var b = new DlsBackend(@"C:\Users\erosd\AppData\Local\Vmax\bin\Release", cfg.Tx.Port);
-            if (b.Open()) { b.SetBrightness(cfg.Tx.Brightness); states.Add(new BackendState(b, cfg.Tx, true, log)); log($"TX916 opened ({b.Width}x{b.Height}) @ {cfg.Tx.Fps} fps"); }
-            else log("TX916 FAILED to open (Vmax running? COM8 blocked?)");
+            if (b.Open())
+            {
+                b.SetBrightness(cfg.Tx.Brightness);
+                log($"TX916 opened ({b.Width}x{b.Height}) @ {cfg.Tx.Fps} fps");
+                return new BackendState(b, cfg.Tx, true, log);
+            }
+            if (warn) log("TX916 FAILED to open (Vmax running? COM8 blocked?)");
+            return null;
         }
-        if (cfg.Fx.Enabled)
+        BackendState? OpenFx(bool warn)
         {
             var b = new Fx360Backend();
-            if (b.Open()) { b.SetBrightness(cfg.Fx.Brightness); states.Add(new BackendState(b, cfg.Fx, false, log)); log($"FX360 opened (240x240) @ {cfg.Fx.Fps} fps"); }
-            else log("FX360 FAILED to open");
+            if (b.Open())
+            {
+                b.SetBrightness(cfg.Fx.Brightness);
+                log($"FX360 opened (240x240) @ {cfg.Fx.Fps} fps");
+                return new BackendState(b, cfg.Fx, false, log);
+            }
+            if (warn) log("FX360 FAILED to open");
+            return null;
         }
 
-        if (states.Count == 0)
-        {
-            log("[runner] no backends opened");
-            sensors?.Dispose();
-            return;
-        }
+        if (cfg.Tx.Enabled) { var s = OpenTx(true); if (s != null) states.Add(s); }
+        if (cfg.Fx.Enabled) { var s = OpenFx(true); if (s != null) states.Add(s); }
+        if (states.Count == 0) log("[runner] no backends opened; retrying every 5 s");
 
         // Weather lives outside the per-tick snapshot so a fetch survives until the next one.
         var weatherHolder = new SensorSnapshot();
@@ -344,10 +355,19 @@ public static class PanelRunner
         SensorSnapshot snap = new();
         DateTime nextSensor = DateTime.MinValue;
         var key = new System.Text.StringBuilder(256);
+        DateTime nextRetry = DateTime.MinValue;
 
         while (!ct.IsCancellationRequested)
         {
             var now = DateTime.Now;
+
+            // Hot-plug: a panel connected later is picked up without restarting the app.
+            if (now >= nextRetry)
+            {
+                nextRetry = now.AddSeconds(5);
+                if (cfg.Tx.Enabled && !states.Any(s => s.IsTx)) { var s = OpenTx(false); if (s != null) states.Add(s); }
+                if (cfg.Fx.Enabled && !states.Any(s => !s.IsTx)) { var s = OpenFx(false); if (s != null) states.Add(s); }
+            }
 
             // A config saved in the editor is adopted in place, without reopening devices.
             var saved = Interlocked.Exchange(ref _savedConfig, null);
@@ -456,6 +476,13 @@ public static class PanelRunner
                 catch (Exception ex) { log($"err ({state.Backend.Name}): {ex.Message}"); }
             }
             foreach (var (backend, jpeg) in pending) backend.PushFrame(jpeg);
+
+            if (states.Count == 0)
+            {
+                // Nothing connected yet: wait for the next retry without busy-looping.
+                WaitHandle.WaitAny(new[] { ct.WaitHandle }, 500);
+                continue;
+            }
 
             // Sleep until the next panel is due (never busy-wait).
             var due = states.Min(s => s.NextFrame);
