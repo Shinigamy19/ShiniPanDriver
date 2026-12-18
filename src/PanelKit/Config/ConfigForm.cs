@@ -1439,6 +1439,7 @@ public class ConfigForm : Form
         if (grip >= 0)
         {
             _resizePlacedIndex = grip;
+            _preview.Capture = true; // keep the resize alive if the cursor leaves the preview
             if (_placedList != null && grip < _placedList.Items.Count) _placedList.SelectedIndex = grip;
             return;
         }
@@ -1447,6 +1448,7 @@ public class ConfigForm : Form
         if (hit >= 0)
         {
             _dragPlacedIndex = hit;
+            _preview.Capture = true; // keep the drag alive if the cursor leaves the preview
             double dScale = PreviewScale();
             var (dOffX, dOffY) = PreviewOffset();
             _dragOffsetX = e.X - (int)(anchorX * dScale + dOffX);
@@ -1457,6 +1459,7 @@ public class ConfigForm : Form
         var elem = FindNearestElement(e.X, e.Y);
         if (elem == null) return;
         _dragElement = elem;
+        _preview.Capture = true;
         var (w, h) = GetPanelSize();
         var s = Cur;
         var (ex, ey) = GetElemPos(elem, s, w, h);
@@ -1626,6 +1629,14 @@ public class ConfigForm : Form
 
     private void Preview_MouseMove(object? sender, MouseEventArgs e)
     {
+        // Hover feedback: show what a click would grab.
+        if (!_panning && _dragPlacedIndex < 0 && _resizePlacedIndex < 0 && _dragElement == null)
+        {
+            var (hx, hy) = PictureBoxToImage(e.X, e.Y);
+            _preview.Cursor = ImageResizeHandleAt(hx, hy) >= 0 ? Cursors.SizeNWSE
+                : FindPlacedElementAt(hx, hy, out _, out _) >= 0 ? Cursors.SizeAll
+                : Cursors.Default;
+        }
         if (_panning)
         {
             PanBy(e.X - _panStart.X, e.Y - _panStart.Y);
@@ -1724,6 +1735,7 @@ public class ConfigForm : Form
         _dragElement = null;
         _dragPlacedIndex = -1;
         _resizePlacedIndex = -1;
+        if (!_panning) _preview.Capture = false;
     }
 
     // ---------- Preview ----------
