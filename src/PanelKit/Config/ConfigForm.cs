@@ -1441,13 +1441,25 @@ public class ConfigForm : Form
     private void BrowseImage()
     {
         using var dlg = new OpenFileDialog { Filter = "Images/Video|*.png;*.jpg;*.jpeg;*.bmp;*.gif;*.mp4;*.avi;*.mkv;*.mov;*.webm|All|*.*" };
-        if (dlg.ShowDialog() == DialogResult.OK)
+        if (dlg.ShowDialog() == DialogResult.OK) ApplyPickedFile(dlg.FileName);
+    }
+
+    /// <summary>
+    /// Selects a file for the panel. Its folder becomes the library, so the file
+    /// list keeps every sibling (picking another file adds an item, never replaces).
+    /// </summary>
+    private void ApplyPickedFile(string path)
+    {
+        Cur.Image = path;
+        var dir = Path.GetDirectoryName(path);
+        if (!string.IsNullOrEmpty(dir) && !string.Equals(Cur.ImageFolder, dir, StringComparison.OrdinalIgnoreCase))
         {
-            Cur.Image = dlg.FileName;
-            if (_imageBox != null) _imageBox.Text = dlg.FileName;
-            RefreshFileList();
-            UpdatePreview();
+            Cur.ImageFolder = dir;
+            if (_folderBox != null) _folderBox.Text = dir;
         }
+        if (_imageBox != null) _imageBox.Text = path;
+        RefreshFileList();
+        UpdatePreview();
     }
 
     private void SelectBackground()
