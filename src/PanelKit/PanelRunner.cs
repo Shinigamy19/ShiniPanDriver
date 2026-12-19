@@ -239,6 +239,20 @@ public static class Media
     }
 }
 
+/// <summary>
+/// Raises the Windows timer resolution to 1 ms while the panel loop runs, so sleep
+/// and wait timeouts are accurate; at the default ~15.6 ms every 33 ms frame wait
+/// jitters and shows as hiccups on the panels.
+/// </summary>
+public sealed class TimerResolution : IDisposable
+{
+    [System.Runtime.InteropServices.DllImport("winmm.dll")] private static extern uint timeBeginPeriod(uint period);
+    [System.Runtime.InteropServices.DllImport("winmm.dll")] private static extern uint timeEndPeriod(uint period);
+
+    public TimerResolution() => timeBeginPeriod(1);
+    public void Dispose() => timeEndPeriod(1);
+}
+
 public static class PanelRunner
 {
     /// <summary>Hardware sensors change slowly; polling them per frame only burns CPU.</summary>
@@ -356,6 +370,13 @@ public static class PanelRunner
         DateTime nextSensor = DateTime.MinValue;
         var key = new System.Text.StringBuilder(256);
         DateTime nextRetry = DateTime.MinValue;
+        // LHM reads can take hundreds of ms: run them off the loop and only take the result.
+        int sensorBusy = 0;
+        SensorSnapshot? pendingSnap = null;
+
+        // 1 ms timer resolution: at the default ~15.6 ms every 33 ms wait is jittered,
+        // which shows as hiccups on both panels.
+        using var preciseTimers = new TimerResolution();
 
         while (!ct.IsCancellationRequested)
         {
@@ -381,10 +402,26 @@ public static class PanelRunner
             }
 
             bool freshSensors = false;
-            if (sensors != null && now >= nextSensor)
+            if (sensors != null && now >= nextSensor && Interlocked.CompareExchange(ref sensorBusy, 1, 0) == 0)
             {
-                snap = sensors.Read();
                 nextSensor = now + SensorInterval;
+                var reader = sensors;
+                Task.Run(() =>
+                {
+                    try
+                    {
+                        var read = reader.Read();
+                        read.Time = DateTime.Now;
+                        Volatile.Write(ref pendingSnap, read);
+                    }
+                    catch { }
+                    finally { Interlocked.Exchange(ref sensorBusy, 0); }
+                });
+            }
+            var ready = Volatile.Read(ref pendingSnap);
+            if (ready != null && Interlocked.Exchange(ref pendingSnap, null) is { } taken)
+            {
+                snap = taken; // this snapshot is now owned by the loop thread
                 freshSensors = true;
             }
             snap.Time = now;
