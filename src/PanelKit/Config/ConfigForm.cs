@@ -40,6 +40,7 @@ public class ConfigForm : Form
     private TrackBar? _brightness;
     private Label? _brightnessValue;
     private NumericUpDown? _fps;
+    private ComboBox? _quality;
     private TrackBar? _rotation;
     private Label? _rotationValue;
     private Label? _zoomValue;
@@ -364,7 +365,7 @@ public class ConfigForm : Form
         _leftPanel.Controls.Clear();
         _rightPanel.Controls.Clear();
         _mode = null; _imageBox = null; _folderBox = null; _fileList = null;
-        _brightness = null; _brightnessValue = null; _fps = null; _rotation = null; _rotationValue = null; _layout = null; _interval = null;
+        _brightness = null; _brightnessValue = null; _fps = null; _quality = null; _rotation = null; _rotationValue = null; _layout = null; _interval = null;
         _chkCpu = _chkGpu = _chkRam = _chkClocks = _chkFans = _chkNames = _chkDisk = _chkNet = null;
         _titleX = _titleY = _sensorX = _sensorY = _clockX = _clockY = null;
         _chkShowTitle = _chkShowClock = null;
@@ -505,6 +506,19 @@ public class ConfigForm : Form
         _fps = MakeNum(130, y, 1, 30, s.Fps > 0 ? s.Fps : 2);
         _fps.ValueChanged += (_, _) => s.Fps = (int)_fps.Value;
         _rightPanel.Controls.Add(_fps);
+        y += 34;
+
+        // Heavy frames make the panel fall behind: a fluid (smaller) JPEG keeps it at speed.
+        AddRightLabel("Calidad:", 12, y);
+        _quality = new ComboBox { Location = new Point(130, y), Size = new Size(160, 24), DropDownStyle = ComboBoxStyle.DropDownList, BackColor = Color.FromArgb(24, 24, 34), ForeColor = Color.White };
+        _quality.Items.AddRange(new object[] { "Auto", "Fluida (45)", "Máxima (80)" });
+        _quality.SelectedIndex = s.JpegQuality switch { 45 => 1, 80 => 2, _ => 0 };
+        _quality.SelectedIndexChanged += (_, _) =>
+        {
+            s.JpegQuality = _quality.SelectedIndex switch { 1 => 45, 2 => 80, _ => 0 };
+            UpdatePreview();
+        };
+        _rightPanel.Controls.Add(_quality);
         y += 34;
 
         AddRightLabel("Rotar pantalla:", 12, y);

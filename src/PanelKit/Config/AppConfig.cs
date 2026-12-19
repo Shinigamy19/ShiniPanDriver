@@ -12,6 +12,12 @@ public class PanelSettings
     [JsonPropertyName("port")] public string? Port { get; set; } // COM port for TX (DLS)
     [JsonPropertyName("brightness")] public int Brightness { get; set; } = 80;
     [JsonPropertyName("fps")] public int Fps { get; set; } = 2;
+
+    /// <summary>JPEG quality sent to this panel; 0 = automatic (the backend's preferred value).</summary>
+    [JsonPropertyName("jpegQuality")] public int JpegQuality { get; set; }
+
+    /// <summary>Explicit quality wins; otherwise the backend's own value (what the device sustains).</summary>
+    public int ResolveJpegQuality(int backendPreferred) => JpegQuality > 0 ? Math.Min(100, JpegQuality) : backendPreferred;
     [JsonPropertyName("rotation")] public int Rotation { get; set; } = 0;
 
     /// <summary>"free" = absolute element positions; "round" = ID-COOLING style circular window.</summary>

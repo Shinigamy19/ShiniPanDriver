@@ -323,6 +323,17 @@ public class MeasurementTests
     }
 
     [Fact]
+    public void ResolveJpegQuality_ExplicitWinsOverBackendPreferred()
+    {
+        var s = new PanelSettings();
+        Assert.Equal(45, s.ResolveJpegQuality(45));   // auto: the backend's value
+        s.JpegQuality = 80;
+        Assert.Equal(80, s.ResolveJpegQuality(45));   // explicit wins
+        s.JpegQuality = 150;
+        Assert.Equal(100, s.ResolveJpegQuality(45));  // clamped
+    }
+
+    [Fact]
     public void PlacedElement_ImageFields_Serialize()
     {
         var cfg = new AppConfig();
