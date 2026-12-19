@@ -109,3 +109,5 @@ Test runner: dotnet test (xUnit) + manual hardware verification via elevated pro
 - T36 | S4 | inline | DONE: per-screen JPEG quality toggle. PanelSettings.JpegQuality (0 = auto) overrides the backend value; the editor media section has a Calidad combo (Auto / Fluida 45 / Maxima 80) bound per device tab. Harness QUALITY TEST PASS; 55 xUnit tests. Commit 28c4b24.
 - 2026-12-19: Vendor comparison (REA). ID-COOLING sends 1024-byte HID reports with QThread::msleep(1) between image reports (0x400 chunk check in SDDevice::writeDataToHidDevice, SDLibrary1.dll): no magic pacing, just ~1 ms per report (Qt keeps the 1 ms timer resolution). The panel is fluid at 25 fps with 5 chunks (q45) and falls behind at 6, so frame size, not pacing, is the limit.
 
+- T37 | S4 | inline | DONE: both panels showed hiccups while the previews were fluid. Two loop-level causes: 33 ms waits ran at Windows' ~15.6 ms timer granularity, and sensors.Read() blocked the loop every second. TimerResolution (timeBeginPeriod 1 ms) plus an async LHM read fixed it; the user confirmed both panels are fluid. Commit 5ee4541.
+
