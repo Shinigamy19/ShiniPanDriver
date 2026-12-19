@@ -113,3 +113,5 @@ Test runner: dotnet test (xUnit) + manual hardware verification via elevated pro
 
 - T38 | S3 | inline | DONE: picking a file in Archivos no longer replaces the list. ApplyPickedFile sets the picked file's folder as the library (Carpeta) so every sibling stays listed; choosing another file adds an item. Harness FILE LIST TEST PASS; 55 xUnit tests. Commit 654d897.
 
+- 2026-12-19: Vmax autostart disabled. It was the scheduled task VmaxPowerBoot (logon trigger -> Vmax.exe); removing it needs admin, so the user ran `schtasks /Change /TN "VmaxPowerBoot" /DISABLE` in an admin terminal. Verified Disabled and Vmax.exe not running. Vmax.exe stays installed because PanelKit loads its DLSDevice for the TX916.
+
