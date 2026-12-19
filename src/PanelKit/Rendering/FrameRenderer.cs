@@ -13,13 +13,13 @@ public static class FrameRenderer
         IReadOnlyList<(string text, int x, int y, string widget, double norm, string? color, float size)>? overlay = null, bool roundFrame = false,
         string fit = "contain", bool showClock = true,
         IReadOnlyList<(SKBitmap bmp, int x, int y, int w, int h)>? images = null, SKRect? backgroundRect = null,
-        int roundRadius = 0, bool roundRing = true, string? ringColor = null)
+        int roundRadius = 0, bool roundRing = true, string? ringColor = null, int jpegQuality = 80)
     {
         using var bmp = RenderBitmap(width, height, title, rotationDeg, background, sensorText,
             titleX, titleY, sensorX, sensorY, clockX, clockY, overlay, roundFrame, fit, showClock, images, backgroundRect,
             roundRadius, roundRing, ringColor);
         using var img = SKImage.FromBitmap(bmp);
-        using var data = img.Encode(SKEncodedImageFormat.Jpeg, 80);
+        using var data = img.Encode(SKEncodedImageFormat.Jpeg, jpegQuality);
         return data.ToArray();
     }
 

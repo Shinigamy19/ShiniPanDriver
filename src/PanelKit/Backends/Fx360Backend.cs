@@ -98,12 +98,32 @@ public sealed class Fx360Backend : IPanelBackend
     private void SendImage(byte[] jpeg)
     {
         var blob = Fx360Frame.BuildBlob(jpeg);
+        var sw = System.Diagnostics.Stopwatch.StartNew();
         foreach (var chunk in Fx360Frame.Chunk(blob))
         {
-            // No sleep between chunks: the HID write already blocks until the
-            // device takes the report. A Thread.Sleep(3) here actually slept
-            // ~15.6 ms (Windows timer granularity) per chunk -> ~8 fps.
             _stream?.Write(Fx360Frame.ToReport(chunk), 0, Fx360Frame.ReportSize);
+            PaceChunk(sw);
+            sw.Restart();
+        }
+    }
+
+    /// <summary>USB pacing the panel expects between 1024-byte reports.</summary>
+    private const double ChunkPaceMs = 3;
+
+    /// <summary>
+    /// Keeps the intended ~3 ms between reports. Thread.Sleep(3) alone sleeps
+    /// ~15.6 ms (Windows timer granularity), which cut the panel to ~8 fps; a
+    /// 1 ms sleep plus a short spin gets the real 3 ms without raising the
+    /// system timer resolution.
+    /// </summary>
+    private static void PaceChunk(System.Diagnostics.Stopwatch sw)
+    {
+        while (true)
+        {
+            double left = ChunkPaceMs - sw.Elapsed.TotalMilliseconds;
+            if (left <= 0) return;
+            if (left > 1.5) Thread.Sleep(1);
+            else Thread.SpinWait(200);
         }
     }
 
