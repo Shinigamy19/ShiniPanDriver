@@ -30,6 +30,10 @@ public sealed class Fx360Backend : IPanelBackend
     public int Height => 240;
     public int RotationDegrees => 180;
 
+    // The panel keeps up with 25 fps only while a frame is ~5 HID reports:
+    // at 5 KB (quality 45) the animation is fluid, at 6 KB it falls behind.
+    public int PreferredJpegQuality => 45;
+
     public bool Open()
     {
         try

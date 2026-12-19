@@ -13,6 +13,7 @@ public class LiveSettingsTests
         public int Width => 240;
         public int Height => 240;
         public int RotationDegrees => 0;
+        public int PreferredJpegQuality => 80;
         public bool Open() => true;
         public void PushFrame(byte[] jpeg) { }
         public void SetBrightness(int level) => Brightness = level;

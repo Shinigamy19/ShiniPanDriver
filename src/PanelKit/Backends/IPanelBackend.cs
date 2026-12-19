@@ -8,6 +8,10 @@ public interface IPanelBackend : IDisposable
     int Width { get; }
     int Height { get; }
     int RotationDegrees { get; }
+
+    /// <summary>JPEG quality the device can digest at full speed; a heavier frame makes it drop frames.</summary>
+    int PreferredJpegQuality { get; }
+
     bool Open();
     void PushFrame(byte[] jpeg);   // non-blocking: enqueues latest frame
     void SetBrightness(int level); // 0..100

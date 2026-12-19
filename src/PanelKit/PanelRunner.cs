@@ -466,7 +466,8 @@ public static class PanelRunner
                         var jpeg = FrameRenderer.Render(b.Width, b.Height, settings.ShowTitle ? "PANELKIT" : "", rot, bg, sensorText,
                             settings.TitleX, settings.TitleY, settings.SensorX, settings.SensorY, settings.ClockX, settings.ClockY,
                             overlay.Count > 0 ? overlay : null, round, settings.Fit, settings.ShowClock,
-                            images.Count > 0 ? images : null, bgRect, settings.RoundRadius, settings.RoundRing, settings.RingColor);
+                            images.Count > 0 ? images : null, bgRect, settings.RoundRadius, settings.RoundRing, settings.RingColor,
+                            b.PreferredJpegQuality);
                         pending.Add((b, jpeg));
                         state.LastKey = k;
                         state.LastJpeg = jpeg;

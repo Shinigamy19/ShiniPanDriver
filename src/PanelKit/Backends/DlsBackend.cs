@@ -33,6 +33,7 @@ public sealed class DlsBackend : IPanelBackend, IRateLimited
     public int Width => _width;
     public int Height => _height;
     public int RotationDegrees => 0;
+    public int PreferredJpegQuality => 80;
 
     // Exponentially averaged SaveLogoAsync duration: the TX916 over DLS takes
     // ~0.5 s per logo, so asking for 30 fps only burns CPU rendering dropped frames.
