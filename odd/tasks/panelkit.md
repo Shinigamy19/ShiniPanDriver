@@ -111,3 +111,5 @@ Test runner: dotnet test (xUnit) + manual hardware verification via elevated pro
 
 - T37 | S4 | inline | DONE: both panels showed hiccups while the previews were fluid. Two loop-level causes: 33 ms waits ran at Windows' ~15.6 ms timer granularity, and sensors.Read() blocked the loop every second. TimerResolution (timeBeginPeriod 1 ms) plus an async LHM read fixed it; the user confirmed both panels are fluid. Commit 5ee4541.
 
+- T38 | S3 | inline | DONE: picking a file in Archivos no longer replaces the list. ApplyPickedFile sets the picked file's folder as the library (Carpeta) so every sibling stays listed; choosing another file adds an item. Harness FILE LIST TEST PASS; 55 xUnit tests. Commit 654d897.
+
