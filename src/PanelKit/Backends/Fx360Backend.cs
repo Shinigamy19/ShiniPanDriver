@@ -9,7 +9,7 @@ namespace PanelKit.Backends;
 /// <summary>
 /// ID-COOLING FX360 LCD backend (VID 0x2000 / PID 0x3000).
 /// Speaks the verified HID protocol: 32-byte CRT/DRA header + baseline JPEG,
-/// sent in 1024-byte chunks prefixed with report id 0x00, paced ~3 ms.
+/// sent in 1024-byte chunks prefixed with report id 0x00.
 /// </summary>
 public sealed class Fx360Backend : IPanelBackend
 {
@@ -100,8 +100,10 @@ public sealed class Fx360Backend : IPanelBackend
         var blob = Fx360Frame.BuildBlob(jpeg);
         foreach (var chunk in Fx360Frame.Chunk(blob))
         {
+            // No sleep between chunks: the HID write already blocks until the
+            // device takes the report. A Thread.Sleep(3) here actually slept
+            // ~15.6 ms (Windows timer granularity) per chunk -> ~8 fps.
             _stream?.Write(Fx360Frame.ToReport(chunk), 0, Fx360Frame.ReportSize);
-            Thread.Sleep(3);
         }
     }
 
