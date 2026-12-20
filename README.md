@@ -68,11 +68,12 @@ Al iniciar sesión, la tarea programada `PanelKit` (Task Scheduler, nivel más a
 
 ## Personalización
 
-Editor visual de configuración (bandeja → "Configuración"), tres secciones:
+Editor visual de configuración (bandeja → "Configuración"), cuatro secciones:
 
 - **Media** — lista de archivos con miniaturas, ruta del fondo, ajuste, brillo, FPS, calidad JPEG, rotación (0/90/180/270) y layout.
 - **SlideShow** — carpeta + intervalo.
 - **Pantalla** — galería de mediciones (paginada) y toggles de texto de sensores a la izquierda; lista de elementos colocados, propiedades por elemento, posiciones del texto clásico, diseño y diagnóstico del dispositivo a la derecha. El panel de ajustes tiene scroll y grupos con encabezados.
+- **Presets** — plantillas listas (propias y de los temas legibles de Vmax). Al seleccionar una se previsualiza sin tocar tu configuración; se aplica al panel actual o a ambos con un botón, y "Guardar lo actual como preset" guarda tu setup en `presets.json` para alternar cuando quieras.
 
 El preview central es en vivo e interactivo: arrastrá elementos para moverlos, arrastrá una medición desde la galería para colocarla, clic en una miniatura para agregarla, y Ctrl+rueda (o los controles de la barra de estado) para zoom. GIFs y videos se animan en el preview. Todo cambio se aplica en vivo a los paneles.
 

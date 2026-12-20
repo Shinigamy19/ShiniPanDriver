@@ -98,6 +98,7 @@ public class ConfigForm : Form
     // Presets section
     private ListBox? _presetList;
     private Label? _presetInfo;
+    private PanelSettings? _presetPreview; // shown in the preview without touching the config
 
     private static string WidgetToCombo(string widget) => widget switch
     {
@@ -285,7 +286,6 @@ public class ConfigForm : Form
         System.Text.Json.JsonSerializer.Deserialize<PanelSettings>(System.Text.Json.JsonSerializer.Serialize(s))!;
 
     // ---------- Top bar ----------
-
     private void BuildTopBar()
     {
         var topBar = new Panel { Location = new Point(0, 0), Size = new Size(1160, 46), BackColor = Color.FromArgb(16, 16, 22), Anchor = AnchorStyles.Top | AnchorStyles.Left | AnchorStyles.Right };
@@ -368,6 +368,7 @@ public class ConfigForm : Form
 
     private void SetSection(string section)
     {
+        if (section != "presets") _presetPreview = null;
         _section = section;
         HighlightButtons();
         RebuildSections();
@@ -1174,6 +1175,9 @@ public class ConfigForm : Form
 
     // ---------- Presets ----------
 
+    private string PresetStorePath =>
+        Path.Combine(Path.GetDirectoryName(Path.GetFullPath(_configPath)) ?? ".", "presets.json");
+
     private void BuildPresetsSection()
     {
         AddSectionLabel(_leftPanel, "Presets");
@@ -1185,8 +1189,6 @@ public class ConfigForm : Form
             ForeColor = Color.White,
             BorderStyle = BorderStyle.FixedSingle,
         };
-        foreach (var p in PanelKit.Presets.PresetLibrary.All(PanelKit.Presets.PresetLibrary.VmaxBackupDir()))
-            _presetList.Items.Add(p);
         _presetList.SelectedIndexChanged += (_, _) => ShowSelectedPreset();
         _leftPanel.Controls.Add(_presetList);
 
@@ -1203,28 +1205,88 @@ public class ConfigForm : Form
         btnApply.Click += (_, _) => ApplySelectedPreset(false);
         var btnBoth = MakeButton("Aplicar a ambos", 222, 230, 160, 30);
         btnBoth.Click += (_, _) => ApplySelectedPreset(true);
-        _rightPanel.Controls.AddRange(new Control[] { btnApply, btnBoth });
+        var btnSave = MakeButton("Guardar lo actual como preset...", 12, 270, 260, 30);
+        btnSave.Click += (_, _) => SavePresetDialog();
+        var btnDelete = MakeButton("Eliminar preset", 282, 270, 130, 30);
+        btnDelete.Click += (_, _) => DeleteSelectedPreset();
+        _rightPanel.Controls.AddRange(new Control[] { btnApply, btnBoth, btnSave, btnDelete });
 
-        _presetList.SelectedIndex = 0;
+        RefreshPresetList();
+    }
+
+    private void RefreshPresetList(string? selectName = null)
+    {
+        if (_presetList == null) return;
+        _presetList.Items.Clear();
+        foreach (var p in PanelKit.Presets.PresetLibrary.All(PanelKit.Presets.PresetLibrary.VmaxBackupDir(), PresetStorePath))
+            _presetList.Items.Add(p);
+        int index = 0;
+        if (selectName != null)
+            for (int i = 0; i < _presetList.Items.Count; i++)
+                if (_presetList.Items[i] is PanelKit.Presets.Preset pp && pp.Name == selectName) { index = i; break; }
+        if (_presetList.Items.Count > 0) _presetList.SelectedIndex = index;
+        else { _presetPreview = null; UpdatePreview(pushLive: false); }
     }
 
     private void ShowSelectedPreset()
     {
-        if (_presetInfo == null) return;
-        if (_presetList?.SelectedItem is not PanelKit.Presets.Preset p) { _presetInfo.Text = ""; return; }
-        var panels = (p.Tx != null ? "TX916 " : "") + (p.Fx != null ? "FX360" : "");
-        _presetInfo.Text = $"{p.Name}\nOrigen: {p.Source}\nPaneles: {panels.Trim()}";
+        var p = _presetList?.SelectedItem as PanelKit.Presets.Preset;
+        _presetPreview = p == null ? null : (_isTx ? p.Tx : p.Fx);
+        if (_presetInfo != null)
+        {
+            if (p == null) _presetInfo.Text = "";
+            else
+            {
+                var panels = (p.Tx != null ? "TX916 " : "") + (p.Fx != null ? "FX360" : "");
+                _presetInfo.Text = $"{p.Name}\nOrigen: {p.Source}\nPaneles: {panels.Trim()}" +
+                    (_presetPreview == null
+                        ? "\n(no trae configuración para este panel)"
+                        : "\nSe muestra abajo; tu configuración no cambia hasta Aplicar.");
+            }
+        }
+        UpdatePreview(pushLive: false);
     }
 
     /// <summary>Copies the selected preset into the current panel (or both) and rebuilds the editor.</summary>
     private void ApplySelectedPreset(bool toBoth)
     {
         if (_presetList?.SelectedItem is not PanelKit.Presets.Preset p) return;
-        static PanelSettings Clone(PanelSettings s) =>
-            System.Text.Json.JsonSerializer.Deserialize<PanelSettings>(System.Text.Json.JsonSerializer.Serialize(s))!;
         if (p.Tx != null && (_isTx || toBoth)) _tx = Clone(p.Tx);
         if (p.Fx != null && (!_isTx || toBoth)) _fx = Clone(p.Fx);
+        _presetPreview = null;
         RebuildSections();
+        UpdatePreview();
+    }
+
+    private void SavePresetDialog()
+    {
+        var name = Microsoft.VisualBasic.Interaction.InputBox("Nombre del preset:", "Guardar preset", $"Mi preset {DateTime.Now:HH:mm}");
+        if (!string.IsNullOrWhiteSpace(name)) SaveCurrentAsPreset(name.Trim());
+    }
+
+    /// <summary>Saves both panels' current settings as a user preset (they appear under "Mío").</summary>
+    internal void SaveCurrentAsPreset(string name, string? path = null)
+    {
+        path ??= PresetStorePath;
+        var presets = PanelKit.Presets.PresetLibrary.LoadUser(path);
+        presets.RemoveAll(p => string.Equals(p.Name, name, StringComparison.OrdinalIgnoreCase));
+        presets.Add(new PanelKit.Presets.Preset { Name = name, Source = "Mío", Tx = Clone(_tx), Fx = Clone(_fx) });
+        PanelKit.Presets.PresetLibrary.SaveUser(path, presets);
+        if (path == PresetStorePath) RefreshPresetList(name);
+    }
+
+    private void DeleteSelectedPreset()
+    {
+        if (_presetList?.SelectedItem is not PanelKit.Presets.Preset p) return;
+        if (p.Source != "Mío")
+        {
+            MessageBox.Show(this, "Solo se pueden eliminar los presets guardados por vos.", "Presets");
+            return;
+        }
+        var presets = PanelKit.Presets.PresetLibrary.LoadUser(PresetStorePath);
+        presets.RemoveAll(x => string.Equals(x.Name, p.Name, StringComparison.Ordinal));
+        PanelKit.Presets.PresetLibrary.SaveUser(PresetStorePath, presets);
+        RefreshPresetList();
     }
 
     private void BrowseFont()    {
@@ -1670,6 +1732,8 @@ public class ConfigForm : Form
 
     private void Preview_MouseDown(object? sender, MouseEventArgs e)
     {
+        // While a preset is only being previewed, dragging would edit the hidden config.
+        if (_presetPreview != null) return;
         if (e.Button == MouseButtons.Right)
         {
             // Right-drag pans the zoomed preview.
@@ -2150,7 +2214,8 @@ public class ConfigForm : Form
     {
         try
         {
-            var settings = Cur;
+            // A selected preset previews here; the real settings are untouched until Aplicar.
+            var settings = _presetPreview ?? Cur;
             int w = _isTx ? 462 : 240;
             int h = _isTx ? 1920 : 240;
             int rot = settings.Rotation;

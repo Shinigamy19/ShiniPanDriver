@@ -46,4 +46,32 @@ public class PresetTests
         Assert.Empty(PresetLibrary.FromVmaxThemes(null));
         Assert.Empty(PresetLibrary.FromVmaxThemes(Path.Combine(Path.GetTempPath(), "pk_nope_" + Guid.NewGuid().ToString("N"))));
     }
+
+    [Fact]
+    public void UserPresets_RoundTripThroughDisk()
+    {
+        var path = Path.Combine(Path.GetTempPath(), "pk_presets_" + Guid.NewGuid().ToString("N"), "presets.json");
+        Assert.Empty(PresetLibrary.LoadUser(path)); // missing file: empty, no throw
+
+        var mine = new Preset
+        {
+            Name = "Mi setup",
+            Source = "Mío",
+            Tx = new PanelKit.Config.PanelSettings { JpegQuality = 80 },
+            Fx = new PanelKit.Config.PanelSettings { JpegQuality = 45 },
+        };
+        PresetLibrary.SaveUser(path, new System.Collections.Generic.List<Preset> { mine });
+
+        var loaded = PresetLibrary.LoadUser(path);
+        Assert.Single(loaded);
+        Assert.Equal("Mi setup", loaded[0].Name);
+        Assert.Equal(80, loaded[0].Tx!.JpegQuality);
+        Assert.Equal(45, loaded[0].Fx!.JpegQuality);
+
+        // All() puts them after the built-ins and keeps the vendor import optional.
+        var all = PresetLibrary.All(null, path);
+        Assert.Contains(all, p => p.Name == "Mi setup");
+        Assert.True(all.FindIndex(p => p.Name == "Mi setup") >= PresetLibrary.BuiltIn().Count);
+        Directory.Delete(Path.GetDirectoryName(path)!, true);
+    }
 }

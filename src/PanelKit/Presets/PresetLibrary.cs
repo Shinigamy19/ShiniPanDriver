@@ -94,6 +94,22 @@ public static class PresetLibrary
         return Directory.Exists(dir) ? dir : null;
     }
 
+    /// <summary>Reads the user's own saved presets; empty when the file is missing or broken.</summary>
+    public static List<Preset> LoadUser(string? path)
+    {
+        if (path == null || !File.Exists(path)) return new List<Preset>();
+        try { return JsonSerializer.Deserialize<List<Preset>>(File.ReadAllText(path)) ?? new List<Preset>(); }
+        catch { return new List<Preset>(); }
+    }
+
+    /// <summary>Writes the user's presets, creating the folder when needed.</summary>
+    public static void SaveUser(string path, List<Preset> presets)
+    {
+        var dir = Path.GetDirectoryName(path);
+        if (!string.IsNullOrEmpty(dir)) Directory.CreateDirectory(dir);
+        File.WriteAllText(path, JsonSerializer.Serialize(presets, new JsonSerializerOptions { WriteIndented = true }));
+    }
+
     /// <summary>
     /// Imports the readable Vmax themes as presets: name plus the background image
     /// when the referenced file still exists. Themes without usable media are skipped.
@@ -132,10 +148,11 @@ public static class PresetLibrary
         return list;
     }
 
-    /// <summary>Every preset: ours first, then the imported vendor themes.</summary>
-    public static List<Preset> All(string? vmaxBackupDir)
+    /// <summary>Every preset: ours first, then the user's saved ones, then the imported vendor themes.</summary>
+    public static List<Preset> All(string? vmaxBackupDir, string? userPresetsPath = null)
     {
         var list = BuiltIn();
+        list.AddRange(LoadUser(userPresetsPath));
         list.AddRange(FromVmaxThemes(vmaxBackupDir));
         return list;
     }
