@@ -143,9 +143,16 @@ public sealed class Fx360Backend : IPanelBackend
         _running = false;
         _signal.Set();
         try { _worker?.Join(2000); } catch { }
-        // Clear the image, then kill the backlight: DIS alone leaves it lit.
-        try { _stream?.Write(Fx360Frame.DisReport(), 0, Fx360Frame.ReportSize); } catch { }
-        try { _stream?.Write(Fx360Frame.LigReport(0), 0, Fx360Frame.ReportSize); } catch { }
+        // A black frame plus brightness 0 leaves the panel fully dark and stays dark
+        // after the session ends; DIS alone makes the firmware show its dim splash.
+        try
+        {
+            foreach (var chunk in Fx360Frame.Chunk(Fx360Frame.BuildBlob(Rendering.FrameRenderer.Black(Width, Height))))
+                _stream?.Write(Fx360Frame.ToReport(chunk), 0, Fx360Frame.ReportSize);
+            _stream?.Write(Fx360Frame.LigReport(0), 0, Fx360Frame.ReportSize);
+            Thread.Sleep(100);
+        }
+        catch { }
         try { _stream?.Close(); _stream?.Dispose(); } catch { }
         _stream = null;
     }

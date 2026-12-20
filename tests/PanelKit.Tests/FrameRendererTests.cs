@@ -141,6 +141,19 @@ public class FrameRendererTests
         Assert.Equal(SKColors.White, FrameRenderer.ParseColor("nope"));
         Assert.Equal(new SKColor(0xFF, 0x80, 0x00), FrameRenderer.ParseColor("#FF8000"));
     }
+
+    [Fact]
+    public void Black_EncodesAnAllBlackJpeg()
+    {
+        var jpeg = FrameRenderer.Black(240, 240);
+        Assert.NotEmpty(jpeg);
+        using var bmp = SKBitmap.Decode(jpeg);
+        Assert.NotNull(bmp);
+        Assert.Equal(240, bmp!.Width);
+        var px = bmp.GetPixel(120, 120);
+        // JPEG is lossy: black comes back near-black, never a bright value.
+        Assert.True(px.Red <= 8 && px.Green <= 8 && px.Blue <= 8, $"pixel {px}");
+    }
 }
 public class FrameRendererChromeTests
 {

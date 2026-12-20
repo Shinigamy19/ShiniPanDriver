@@ -23,6 +23,17 @@ public static class FrameRenderer
         return data.ToArray();
     }
 
+    /// <summary>A fully black JPEG (tiny), used to blank a panel without closing its session.</summary>
+    public static byte[] Black(int width, int height, int jpegQuality = 40)
+    {
+        var info = new SKImageInfo(Math.Max(1, width), Math.Max(1, height), SKColorType.Bgra8888, SKAlphaType.Premul);
+        using var bmp = new SKBitmap(info);
+        using (var c = new SKCanvas(bmp)) c.Clear(SKColors.Black);
+        using var img = SKImage.FromBitmap(bmp);
+        using var data = img.Encode(SKEncodedImageFormat.Jpeg, jpegQuality);
+        return data.ToArray();
+    }
+
     /// <summary>Same as <see cref="Render"/> but returns the raw frame (caller disposes); used by the preview to skip the JPEG round-trip.</summary>
     public static SKBitmap RenderBitmap(int width, int height, string title = "PANELKIT", int rotationDeg = 0, SKBitmap? background = null, string? sensorText = null,
         int titleX = -1, int titleY = -1, int sensorX = -1, int sensorY = -1, int clockX = -1, int clockY = -1,
