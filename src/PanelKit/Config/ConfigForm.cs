@@ -31,6 +31,7 @@ public class ConfigForm : Form
     private readonly Button _btnMedia = new();
     private readonly Button _btnSlide = new();
     private readonly Button _btnDevice = new();
+    private readonly Button _btnPresets = new();
 
     // Active controls (rebuilt per section/device)
     private ComboBox? _mode;
@@ -93,6 +94,10 @@ public class ConfigForm : Form
     private FlowLayoutPanel? _gallery;
     private FlowLayoutPanel? _galleryPager;
     private int _galleryPage = 0;
+
+    // Presets section
+    private ListBox? _presetList;
+    private Label? _presetInfo;
 
     private static string WidgetToCombo(string widget) => widget switch
     {
@@ -299,10 +304,12 @@ public class ConfigForm : Form
         StyleSectionButton(_btnMedia, "Media", 450, 9, 85);
         StyleSectionButton(_btnSlide, "SlideShow", 540, 9, 95);
         StyleSectionButton(_btnDevice, "Pantalla", 640, 9, 95);
+        StyleSectionButton(_btnPresets, "Presets", 740, 9, 95);
         _btnMedia.Click += (_, _) => SetSection("media");
         _btnSlide.Click += (_, _) => SetSection("slideshow");
         _btnDevice.Click += (_, _) => SetSection("device");
-        topBar.Controls.AddRange(new Control[] { _btnMedia, _btnSlide, _btnDevice });
+        _btnPresets.Click += (_, _) => SetSection("presets");
+        topBar.Controls.AddRange(new Control[] { _btnMedia, _btnSlide, _btnDevice, _btnPresets });
 
         // Save button (top right, like vendor tools)
         var btnSave = new Button
@@ -345,9 +352,11 @@ public class ConfigForm : Form
         _btnMedia.BackColor = _section == "media" ? Color.FromArgb(0, 120, 215) : Color.FromArgb(32, 32, 44);
         _btnSlide.BackColor = _section == "slideshow" ? Color.FromArgb(0, 120, 215) : Color.FromArgb(32, 32, 44);
         _btnDevice.BackColor = _section == "device" ? Color.FromArgb(0, 120, 215) : Color.FromArgb(32, 32, 44);
+        _btnPresets.BackColor = _section == "presets" ? Color.FromArgb(0, 120, 215) : Color.FromArgb(32, 32, 44);
         _btnMedia.ForeColor = _section == "media" ? Color.White : Color.FromArgb(200, 200, 210);
         _btnSlide.ForeColor = _section == "slideshow" ? Color.White : Color.FromArgb(200, 200, 210);
         _btnDevice.ForeColor = _section == "device" ? Color.White : Color.FromArgb(200, 200, 210);
+        _btnPresets.ForeColor = _section == "presets" ? Color.White : Color.FromArgb(200, 200, 210);
     }
 
     private void SetDevice(bool isTx)
@@ -382,12 +391,14 @@ public class ConfigForm : Form
         _placedTitle = null; _titleShowYes = null; _titleShowNo = null; _placedWidget = null; _placedExtra = null;
         _placedSize = null; _placedColor = null; _fit = null;
         _gallery = null; _galleryPager = null; _galleryPage = 0;
+        _presetList = null; _presetInfo = null;
 
         switch (_section)
         {
             case "media": BuildMediaSection(); break;
             case "slideshow": BuildSlideshowSection(); break;
             case "device": BuildDeviceSection(); break;
+            case "presets": BuildPresetsSection(); break;
         }
         UpdatePreview();
     }
@@ -1161,8 +1172,62 @@ public class ConfigForm : Form
         UpdatePreview();
     }
 
-    private void BrowseFont()
+    // ---------- Presets ----------
+
+    private void BuildPresetsSection()
     {
+        AddSectionLabel(_leftPanel, "Presets");
+        _presetList = new ListBox
+        {
+            Location = new Point(8, 34),
+            Size = new Size(234, 520),
+            BackColor = Color.FromArgb(24, 24, 34),
+            ForeColor = Color.White,
+            BorderStyle = BorderStyle.FixedSingle,
+        };
+        foreach (var p in PanelKit.Presets.PresetLibrary.All(PanelKit.Presets.PresetLibrary.VmaxBackupDir()))
+            _presetList.Items.Add(p);
+        _presetList.SelectedIndexChanged += (_, _) => ShowSelectedPreset();
+        _leftPanel.Controls.Add(_presetList);
+
+        AddSectionLabel(_rightPanel, "Preset seleccionado");
+        _presetInfo = new Label
+        {
+            Location = new Point(12, 40),
+            Size = new Size(430, 180),
+            ForeColor = Color.White,
+        };
+        _rightPanel.Controls.Add(_presetInfo);
+
+        var btnApply = MakeButton("Aplicar al panel actual", 12, 230, 200, 30);
+        btnApply.Click += (_, _) => ApplySelectedPreset(false);
+        var btnBoth = MakeButton("Aplicar a ambos", 222, 230, 160, 30);
+        btnBoth.Click += (_, _) => ApplySelectedPreset(true);
+        _rightPanel.Controls.AddRange(new Control[] { btnApply, btnBoth });
+
+        _presetList.SelectedIndex = 0;
+    }
+
+    private void ShowSelectedPreset()
+    {
+        if (_presetInfo == null) return;
+        if (_presetList?.SelectedItem is not PanelKit.Presets.Preset p) { _presetInfo.Text = ""; return; }
+        var panels = (p.Tx != null ? "TX916 " : "") + (p.Fx != null ? "FX360" : "");
+        _presetInfo.Text = $"{p.Name}\nOrigen: {p.Source}\nPaneles: {panels.Trim()}";
+    }
+
+    /// <summary>Copies the selected preset into the current panel (or both) and rebuilds the editor.</summary>
+    private void ApplySelectedPreset(bool toBoth)
+    {
+        if (_presetList?.SelectedItem is not PanelKit.Presets.Preset p) return;
+        static PanelSettings Clone(PanelSettings s) =>
+            System.Text.Json.JsonSerializer.Deserialize<PanelSettings>(System.Text.Json.JsonSerializer.Serialize(s))!;
+        if (p.Tx != null && (_isTx || toBoth)) _tx = Clone(p.Tx);
+        if (p.Fx != null && (!_isTx || toBoth)) _fx = Clone(p.Fx);
+        RebuildSections();
+    }
+
+    private void BrowseFont()    {
         using var dlg = new OpenFileDialog
         {
             Filter = "Fuentes|*.ttf;*.otf|Todos|*.*",
