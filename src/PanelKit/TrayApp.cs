@@ -69,7 +69,7 @@ public class TrayApp : Form
         menu.Items.Add(_trayStart);
         menu.Items.Add(_trayStop);
         menu.Items.Add(new ToolStripSeparator());
-        menu.Items.Add("ConfiguraciÃ³n", null, (_, _) => OpenConfig());
+        menu.Items.Add("Configuración", null, (_, _) => OpenConfig());
         menu.Items.Add(new ToolStripSeparator());
         menu.Items.Add("Salir", null, (_, _) => { Stop(); Application.Exit(); });
 
@@ -198,9 +198,9 @@ public class TrayApp : Form
         // LHM needs elevation for CPU temperatures, clocks and fans; offer it instead of showing --.
         if (!WindowsUser.IsAdministrator())
         {
-            Log("Aviso: sin permisos de administrador no se leen temperaturas del CPU ni ventiladores. UsÃ¡ 'Reiniciar como administrador' en la bandeja.");
+            Log("Aviso: sin permisos de administrador no se leen temperaturas del CPU ni ventiladores. Usá 'Reiniciar como administrador' en la bandeja.");
             _tray.ShowBalloonTip(6000, "ShiniPanDriver",
-                "Sin administrador no se leen temperaturas del CPU. UsÃ¡ 'Reiniciar como administrador' en el menÃº de la bandeja.",
+                "Sin administrador no se leen temperaturas del CPU. Usá 'Reiniciar como administrador' en el menú de la bandeja.",
                 ToolTipIcon.Info);
         }
     }

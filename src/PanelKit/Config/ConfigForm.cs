@@ -196,7 +196,7 @@ public class ConfigForm : Form
         _statusLabel = new Label { Text = "", Location = new Point(10, 8), Size = new Size(470, 44), Font = new Font("Consolas", 9), ForeColor = Color.FromArgb(120, 200, 120) };
 
         var thumbCaption = new Label { Text = "Miniaturas:", Location = new Point(486, 20), AutoSize = true, ForeColor = Color.FromArgb(200, 200, 210) };
-        var btnThumbOut = MakeButton("âˆ’", 560, 16, 26, 26);
+        var btnThumbOut = MakeButton("−", 560, 16, 26, 26);
         btnThumbOut.Click += (_, _) => SetThumbSize(_thumbSize - 8);
         var btnThumbIn = MakeButton("+", 590, 16, 26, 26);
         btnThumbIn.Click += (_, _) => SetThumbSize(_thumbSize + 8);
@@ -206,7 +206,7 @@ public class ConfigForm : Form
         btnFit.Click += (_, _) => FitPreview();
         var btnActual = MakeButton("1:1", 776, 16, 46, 26);
         btnActual.Click += (_, _) => SetZoom(1.0);
-        var btnZoomOut = MakeButton("âˆ’", 828, 16, 32, 26);
+        var btnZoomOut = MakeButton("−", 828, 16, 32, 26);
         btnZoomOut.Click += (_, _) => SetZoom(PreviewScale() / 1.25);
         var btnZoomIn = MakeButton("+", 864, 16, 32, 26);
         btnZoomIn.Click += (_, _) => SetZoom(PreviewScale() * 1.25);
@@ -514,7 +514,7 @@ public class ConfigForm : Form
         // Heavy frames make the panel fall behind: a fluid (smaller) JPEG keeps it at speed.
         AddRightLabel("Calidad:", 12, y);
         _quality = new ComboBox { Location = new Point(130, y), Size = new Size(160, 24), DropDownStyle = ComboBoxStyle.DropDownList, BackColor = Color.FromArgb(24, 24, 34), ForeColor = Color.White };
-        _quality.Items.AddRange(new object[] { "Auto", "Fluida (45)", "MÃ¡xima (80)" });
+        _quality.Items.AddRange(new object[] { "Auto", "Fluida (45)", "Máxima (80)" });
         _quality.SelectedIndex = s.JpegQuality switch { 45 => 1, 80 => 2, _ => 0 };
         _quality.SelectedIndexChanged += (_, _) =>
         {
@@ -538,7 +538,7 @@ public class ConfigForm : Form
         };
         _rotationValue = new Label
         {
-            Text = s.Rotation + "Â°",
+            Text = s.Rotation + "°",
             Location = new Point(340, y + 2),
             Size = new Size(60, 20),
             ForeColor = Color.White,
@@ -546,7 +546,7 @@ public class ConfigForm : Form
         _rotation.ValueChanged += (_, _) =>
         {
             s.Rotation = _rotation.Value * 90;
-            if (_rotationValue != null) _rotationValue.Text = s.Rotation + "Â°";
+            if (_rotationValue != null) _rotationValue.Text = s.Rotation + "°";
             UpdatePreview();
         };
         _rightPanel.Controls.AddRange(new Control[] { _rotation, _rotationValue });
@@ -561,7 +561,7 @@ public class ConfigForm : Form
         var s = Cur;
 
         // --- Left: folder ---
-        AddSectionLabel(_leftPanel, "Carpeta de imÃ¡genes");
+        AddSectionLabel(_leftPanel, "Carpeta de imágenes");
         int y = 38;
         _folderBox = new TextBox { Location = new Point(8, y), Size = new Size(196, 24), Text = s.ImageFolder ?? "", BackColor = Color.FromArgb(24, 24, 34), ForeColor = Color.White };
         var browseF = MakeButton("...", 208, y - 2, 36, 28);
@@ -583,7 +583,7 @@ public class ConfigForm : Form
         _rightPanel.Controls.Add(_interval);
         y += 44;
 
-        var hint = new Label { Text = "El slideshow rota las imÃ¡genes de la carpeta\ncada N segundos. Requiere modo image o combined.\n\nDoble clic en un archivo de la lista para usarlo\ncomo imagen fija.", Location = new Point(130, y), Size = new Size(290, 90), Font = new Font("Segoe UI", 8), ForeColor = Color.Gray };
+        var hint = new Label { Text = "El slideshow rota las imágenes de la carpeta\ncada N segundos. Requiere modo image o combined.\n\nDoble clic en un archivo de la lista para usarlo\ncomo imagen fija.", Location = new Point(130, y), Size = new Size(290, 90), Font = new Font("Segoe UI", 8), ForeColor = Color.Gray };
         _rightPanel.Controls.Add(hint);
     }
 
@@ -659,7 +659,7 @@ public class ConfigForm : Form
         _placedX = MakeNum(52, y, -1, 9999, 0);
         AddRightLabel("Y:", 130, y);
         _placedY = MakeNum(170, y, -1, 9999, 0);
-        AddRightLabel("TamaÃ±o:", 250, y);
+        AddRightLabel("Tamaño:", 250, y);
         _placedSize = MakeNum(310, y, 0, 200, 0);
         _placedX.ValueChanged += (_, _) => UpdateSelectedPlaced();
         _placedY.ValueChanged += (_, _) => UpdateSelectedPlaced();
@@ -677,7 +677,7 @@ public class ConfigForm : Form
         _rightPanel.Controls.AddRange(new Control[] { _placedW, _placedH });
         y += 32;
 
-        AddRightLabel("TÃ­tulo:", 12, y);
+        AddRightLabel("Título:", 12, y);
         _placedTitle = new TextBox
         {
             Location = new Point(130, y),
@@ -690,7 +690,7 @@ public class ConfigForm : Form
         _rightPanel.Controls.Add(_placedTitle);
         y += 32;
 
-        AddRightLabel("Mostrar tÃ­tulo:", 12, y);
+        AddRightLabel("Mostrar título:", 12, y);
         _titleShowYes = new RadioButton
         {
             Text = "Mostrar",
@@ -738,7 +738,7 @@ public class ConfigForm : Form
         AddGroupHeader(_rightPanel, "Posiciones del texto", y);
         y += 26;
 
-        AddRightLabel("TÃ­tulo X:", 12, y);
+        AddRightLabel("Título X:", 12, y);
         _titleX = MakeNum(130, y, -1, 9999, s.TitleX);
         AddRightLabel("Y:", 240, y);
         _titleY = MakeNum(275, y, -1, 9999, s.TitleY);
@@ -747,7 +747,7 @@ public class ConfigForm : Form
         _rightPanel.Controls.AddRange(new Control[] { _titleX, _titleY });
         y += 32;
 
-        _chkShowTitle = MakeCheck("Mostrar tÃ­tulo", 12, y, s.ShowTitle, 220);
+        _chkShowTitle = MakeCheck("Mostrar título", 12, y, s.ShowTitle, 220);
         _chkShowTitle.CheckedChanged += (_, _) => { s.ShowTitle = _chkShowTitle.Checked; UpdatePreview(); };
         _rightPanel.Controls.Add(_chkShowTitle);
         y += 26;
@@ -785,7 +785,7 @@ public class ConfigForm : Form
         _rightPanel.Controls.Add(_chkShowClock);
         y += 32;
 
-        AddGroupHeader(_rightPanel, "DiseÃ±o", y);
+        AddGroupHeader(_rightPanel, "Diseño", y);
         y += 26;
 
         AddRightLabel("Ventana:", 12, y);
@@ -812,7 +812,7 @@ public class ConfigForm : Form
             s.RoundRadius = (int)_ringRadius.Value;
             UpdatePreview();
         };
-        var ringHint = new Label { Text = "0 = automÃ¡tico", Location = new Point(210, y + 3), Size = new Size(120, 20), ForeColor = Color.Gray };
+        var ringHint = new Label { Text = "0 = automático", Location = new Point(210, y + 3), Size = new Size(120, 20), ForeColor = Color.Gray };
         _rightPanel.Controls.AddRange(new Control[] { _ringRadius, ringHint });
         y += 32;
 
@@ -910,7 +910,7 @@ public class ConfigForm : Form
         {
             var dot = new Label
             {
-                Text = "â—",
+                Text = "●",
                 AutoSize = true,
                 Font = new Font("Segoe UI", 10),
                 ForeColor = i == _galleryPage ? Color.FromArgb(255, 190, 60) : Color.FromArgb(100, 100, 120),
@@ -1087,7 +1087,7 @@ public class ConfigForm : Form
             return $"{Path.GetFileName(e.ImagePath)}  [{e.W}x{e.H}]  ({e.X},{e.Y})";
         var m = Measurements.Find(e.Id);
         string label = m?.Label ?? e.Id;
-        if (!e.ShowTitle) label += "  [sin tÃ­tulo]";
+        if (!e.ShowTitle) label += "  [sin título]";
         if (e.Widget == "bar") label += "  [barra]";
         else if (e.Widget == "gauge") label += "  [gauge]";
         return $"{label}  ({e.X},{e.Y})";
@@ -1179,7 +1179,7 @@ public class ConfigForm : Form
     private void AddImageElement()    {
         using var dlg = new OpenFileDialog
         {
-            Filter = "ImÃ¡genes|*.png;*.jpg;*.jpeg;*.bmp;*.gif;*.webp|Todos|*.*",
+            Filter = "Imágenes|*.png;*.jpg;*.jpeg;*.bmp;*.gif;*.webp|Todos|*.*",
         };
         if (dlg.ShowDialog(this) != DialogResult.OK) return;
 
@@ -1228,11 +1228,11 @@ public class ConfigForm : Form
                $"Modo: {s.Mode}\r\n" +
                $"Imagen: {s.Image ?? "(ninguna)"}\r\n" +
                $"Carpeta: {s.ImageFolder ?? "(ninguna)"}\r\n" +
-               $"Brillo: {s.Brightness}  FPS: {s.Fps}  RotaciÃ³n: {s.Rotation}Â°\r\n" +
+               $"Brillo: {s.Brightness}  FPS: {s.Fps}  Rotación: {s.Rotation}°\r\n" +
                $"Slideshow: {s.SlideshowSeconds}s\r\n" +
-               $"Posiciones: tÃ­tulo=({s.TitleX},{s.TitleY}) sensores=({s.SensorX},{s.SensorY}) reloj=({s.ClockX},{s.ClockY})\r\n" +
+               $"Posiciones: título=({s.TitleX},{s.TitleY}) sensores=({s.SensorX},{s.SensorY}) reloj=({s.ClockX},{s.ClockY})\r\n" +
                $"Elementos colocados: {s.Elements.Count}\r\n" +
-               $"Administrador: {(WindowsUser.IsAdministrator() ? "sÃ­" : "NO (temperaturas del CPU y ventiladores no se leen)")}";
+               $"Administrador: {(WindowsUser.IsAdministrator() ? "sí" : "NO (temperaturas del CPU y ventiladores no se leen)")}";
     }
 
     // ---------- Small control helpers ----------
@@ -1272,7 +1272,7 @@ public class ConfigForm : Form
 
     private void AddRightLabel(string text, int x = 12, int y = 0)
     {
-        // AutoSize: short labels ("Y:", "TamaÃ±o:") no longer overlap the next control.
+        // AutoSize: short labels ("Y:", "Tamaño:") no longer overlap the next control.
         var lbl = new Label { Text = text, Location = new Point(x, y + 3), AutoSize = true, ForeColor = Color.FromArgb(200, 200, 210) };
         _rightPanel.Controls.Add(lbl);
     }
@@ -1709,7 +1709,7 @@ public class ConfigForm : Form
     private void UpdateZoomLabel()
     {
         if (_zoomValue == null) return;
-        _zoomValue.Text = (int)Math.Round(PreviewScale() * 100) + "%" + (_fitPreview ? " Â· ajuste" : "");
+        _zoomValue.Text = (int)Math.Round(PreviewScale() * 100) + "%" + (_fitPreview ? " · ajuste" : "");
         // In zoom mode a right-drag pans; hint it with the cursor.
         _preview.Cursor = _fitPreview ? Cursors.Default : Cursors.SizeAll;
     }

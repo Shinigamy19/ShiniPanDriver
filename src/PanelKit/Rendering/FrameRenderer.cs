@@ -206,7 +206,7 @@ public static class FrameRenderer
     }
 
     /// <summary>
-    /// Returns a copy no larger than needed to cover <paramref name="w"/>Ã—<paramref name="h"/>,
+    /// Returns a copy no larger than needed to cover <paramref name="w"/>×<paramref name="h"/>,
     /// so huge photos are scaled once at load instead of every frame. Returns the input when already small.
     /// </summary>
     public static SKBitmap Downscale(SKBitmap src, int w, int h)
