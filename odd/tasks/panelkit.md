@@ -121,3 +121,5 @@ Test runner: dotnet test (xUnit) + manual hardware verification via elevated pro
 
 - T41 | S5 | inline | DONE: vendor widget batch 1. New measurements (RAM usado/libre/total en GB y MB, red subida/bajada, VRAM usada, hora corta, fecha larga, día de la semana) y selector de fuente TTF por pantalla (FontPath, botón TTF... en Pantalla) aplicado a título, reloj, texto de sensores y elementos colocados, en el panel y en la preview. Catálogo de 31 mediciones; harness FONT TEST PASS; 58 xUnit tests. Commit ea5f013.
 
+- T42 | S5 | inline | DONE: world time and countdown elements. PlacedElement.Extra (UTC offset "+3"/"-5.5" or target date "2027-01-01") with an Extra field in the placed-element properties; Measurements.FormatWithExtra applies it. Also repaired the mojibake my PowerShell bulk edits introduced (PS 5.1 reads BOM-less .cs as ANSI); the files now carry a BOM. 59 xUnit tests. Commits f8c4abf, f76138a.
+
