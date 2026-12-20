@@ -134,4 +134,4 @@ Los argumentos CLI pisan los valores del archivo. Opciones: `--tx-port`, `--no-t
 
 ## Licencia
 
-Prototipo, sin licencia definida todavía.
+[LICENSE.md](LICENSE.md): uso libre para todos, **sin fines comerciales**. Las obras derivadas mantienen la misma licencia. Para el uso comercial hay que pedir autorización al autor.
