@@ -63,6 +63,7 @@ public class ConfigForm : Form
     private ListBox? _placedList;
     private NumericUpDown? _placedX, _placedY, _placedW, _placedH;
     private TextBox? _placedTitle;
+    private TextBox? _placedExtra;
     private RadioButton? _titleShowYes, _titleShowNo;
     private ComboBox? _placedWidget;
     private NumericUpDown? _placedSize;
@@ -376,7 +377,7 @@ public class ConfigForm : Form
         _placedList = null; _placedX = null; _placedY = null; _placedW = null; _placedH = null;
         _bgX = _bgY = _bgW = _bgH = null;
         _ringRadius = null; _chkRing = null; _ringColorBtn = null;
-        _placedTitle = null; _titleShowYes = null; _titleShowNo = null; _placedWidget = null;
+        _placedTitle = null; _titleShowYes = null; _titleShowNo = null; _placedWidget = null; _placedExtra = null;
         _placedSize = null; _placedColor = null; _fit = null;
         _gallery = null; _galleryPager = null; _galleryPage = 0;
 
@@ -688,6 +689,20 @@ public class ConfigForm : Form
         };
         _placedTitle.TextChanged += (_, _) => UpdateSelectedPlaced();
         _rightPanel.Controls.Add(_placedTitle);
+        y += 32;
+
+        // Extra per-element value: UTC offset for World Time, target date for Countdown.
+        AddRightLabel("Extra:", 12, y);
+        _placedExtra = new TextBox
+        {
+            Location = new Point(130, y),
+            Size = new Size(274, 24),
+            BackColor = Color.FromArgb(24, 24, 34),
+            ForeColor = Color.White,
+            BorderStyle = BorderStyle.FixedSingle,
+        };
+        _placedExtra.TextChanged += (_, _) => UpdateSelectedPlaced();
+        _rightPanel.Controls.Add(_placedExtra);
         y += 32;
 
         AddRightLabel("Mostrar título:", 12, y);
@@ -1111,6 +1126,7 @@ public class ConfigForm : Form
             if (_placedW != null) _placedW.Value = Math.Max(0, Math.Min(9999, e.W));
             if (_placedH != null) _placedH.Value = Math.Max(0, Math.Min(9999, e.H));
             if (_placedTitle != null) _placedTitle.Text = e.Title ?? "";
+            if (_placedExtra != null) _placedExtra.Text = e.Extra ?? "";
             if (_titleShowYes != null) _titleShowYes.Checked = e.ShowTitle;
             if (_titleShowNo != null) _titleShowNo.Checked = !e.ShowTitle;
             if (_placedWidget != null) _placedWidget.SelectedIndex = e.Widget switch { "bar" => 1, "gauge" => 2, _ => 0 };
@@ -1132,6 +1148,7 @@ public class ConfigForm : Form
         if (_placedW != null) el.W = (int)_placedW.Value;
         if (_placedH != null) el.H = (int)_placedH.Value;
         if (_placedTitle != null) el.Title = _placedTitle.Text;
+        if (_placedExtra != null) el.Extra = string.IsNullOrWhiteSpace(_placedExtra.Text) ? null : _placedExtra.Text.Trim();
         if (_titleShowYes != null) el.ShowTitle = _titleShowYes.Checked;
         if (_placedWidget != null && _placedWidget.SelectedIndex >= 0)
             el.Widget = ComboToWidget(_placedWidget.SelectedIndex);

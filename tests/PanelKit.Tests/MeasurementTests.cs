@@ -18,7 +18,7 @@ public class MeasurementTests
             "cpuPower", "gpuPower", "cpuModel", "gpuModel", "gpuMemory",
             "ramUsage", "ramUsedGb", "ramFreeGb", "ramTotalGb", "ramUsedMb", "ramFreeMb", "ramTotalMb",
             "diskUsage", "netSpeed", "netUp", "netDown", "gpuMemUsed", "cpuFan", "gpuFan",
-            "time", "timeShort", "date", "dateLong", "weekday", "weather",
+            "time", "timeShort", "date", "dateLong", "weekday", "worldTime", "countdown", "weather",
         };
         foreach (var id in expected)
             Assert.NotNull(Measurements.Find(id));
@@ -365,6 +365,29 @@ public class MeasurementTests
         var back = System.Text.Json.JsonSerializer.Deserialize<AppConfig>(json)!;
         Assert.Equal(@"C:\Windows\Fonts\arial.ttf", back.Fx.FontPath);
         Assert.Null(back.Tx.FontPath);
+    }
+
+    [Fact]
+    public void FormatWithExtra_WorldTimeAndCountdown()
+    {
+        var snap = Measurements.Sample();
+        snap.Time = new DateTime(2026, 12, 20, 15, 0, 0);
+
+        var world = new PlacedElement { Id = "worldTime", Extra = "+3" };
+        Assert.Equal("18:00", Measurements.FormatWithExtra(world, snap, Measurements.Find("worldTime")!));
+        world.Extra = "-5.5";
+        Assert.Equal("09:30", Measurements.FormatWithExtra(world, snap, Measurements.Find("worldTime")!));
+        world.Extra = null; // no extra: the local time
+        Assert.Equal("15:00", Measurements.FormatWithExtra(world, snap, Measurements.Find("worldTime")!));
+
+        var countdown = new PlacedElement { Id = "countdown", Extra = "2026-12-25" };
+        Assert.Equal("en 5 días", Measurements.FormatWithExtra(countdown, snap, Measurements.Find("countdown")!));
+        countdown.Extra = "2026-12-20";
+        Assert.Equal("hoy", Measurements.FormatWithExtra(countdown, snap, Measurements.Find("countdown")!));
+        countdown.Extra = "2026-12-18";
+        Assert.Equal("hace 2 días", Measurements.FormatWithExtra(countdown, snap, Measurements.Find("countdown")!));
+        countdown.Extra = "no es fecha";
+        Assert.Equal("sin fecha", Measurements.FormatWithExtra(countdown, snap, Measurements.Find("countdown")!));
     }
 
     [Fact]

@@ -67,6 +67,8 @@ public static class Measurements
         new("cpuFan", "CPU Fan", "FAN", s => $"{s.CpuFan:F0} RPM", s => Clamp01(s.CpuFan / 3000.0)),
         new("gpuFan", "GPU Fan", "FAN", s => $"{s.GpuFan:F0} RPM", s => Clamp01(s.GpuFan / 3000.0)),
         new("time", "Time", "TIME", s => s.Time.ToString("HH:mm:ss")),
+        new("worldTime", "World Time", "TIME", s => s.Time.ToString("HH:mm")),
+        new("countdown", "Countdown", "DATE", s => "sin fecha"),
         new("timeShort", "Time (HH:mm)", "TIME", s => s.Time.ToString("HH:mm")),
         new("date", "Date", "DATE", s => s.Time.ToString("yyyy-MM-dd")),
         new("dateLong", "Date (long)", "DATE", s => s.Time.ToString("dddd dd MMM yyyy")),
@@ -121,6 +123,29 @@ public static class Measurements
         return null;
     }
 
+    /// <summary>
+    /// Formats an element's value, honoring its extra setting: World Time takes a UTC
+    /// offset in hours ("+3", "-5.5") and Countdown a target date ("2027-01-01").
+    /// </summary>
+    public static string FormatWithExtra(PlacedElement e, SensorSnapshot snap, Measurement m)
+    {
+        var extra = e.Extra?.Trim();
+        if (!string.IsNullOrEmpty(extra))
+        {
+            if (e.Id == "worldTime" &&
+                double.TryParse(extra, System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out var hours))
+                return snap.Time.AddHours(hours).ToString("HH:mm");
+
+            if (e.Id == "countdown" &&
+                DateTime.TryParse(extra, System.Globalization.CultureInfo.InvariantCulture, System.Globalization.DateTimeStyles.None, out var target))
+            {
+                int days = (target.Date - snap.Time.Date).Days;
+                return days == 0 ? "hoy" : days > 0 ? $"en {days} días" : $"hace {-days} días";
+            }
+        }
+        return m.Format(snap);
+    }
+
     public static SensorSnapshot Sample() => new()
     {
         CpuName = "Ryzen 7 5800X",
@@ -164,7 +189,7 @@ public static class Measurements
         {
             var m = Find(e.Id);
             if (m == null) continue;
-            var value = m.Format(snap);
+            var value = FormatWithExtra(e, snap, m);
             if (string.IsNullOrEmpty(value)) continue;
 
             // Vendor behaviour: label is optional and editable; empty title falls back to the badge.

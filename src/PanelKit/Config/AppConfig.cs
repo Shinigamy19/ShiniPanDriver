@@ -93,6 +93,9 @@ public class PlacedElement
     /// <summary>Optional label shown before the value (e.g. "CPU"). Null/empty falls back to the measurement badge.</summary>
     [JsonPropertyName("title")] public string? Title { get; set; }
 
+    /// <summary>Extra per-element value: UTC offset for World Time ("+3"), target date for Countdown ("2027-01-01").</summary>
+    [JsonPropertyName("extra")] public string? Extra { get; set; }
+
     /// <summary>When false only the value is rendered, without the label.</summary>
     [JsonPropertyName("showTitle")] public bool ShowTitle { get; set; } = true;
 
