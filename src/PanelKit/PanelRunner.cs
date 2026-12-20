@@ -33,6 +33,9 @@ public class BackendState : IDisposable
     public DateTime LastPush = DateTime.MinValue;
     // The device is slower than the configured fps and we already said so in the log.
     public bool CapLogged;
+    // Display sleep: the panel is kept dark and alive instead of being closed.
+    public bool Blanked;
+    public byte[]? BlackJpeg;
 
     // Decoded image elements, keyed by file path: stills, or animated players.
     private readonly Dictionary<string, SKBitmap> _elementImages = new(StringComparer.OrdinalIgnoreCase);
@@ -306,6 +309,16 @@ public static class PanelRunner
         LiveChanged.Set();
     }
 
+    // Display sleep: blank the panels but keep their sessions open, so the firmware
+    // does not fall back to its splash animation.
+    private static volatile bool _displayOff;
+
+    public static void SetDisplayOff(bool off)
+    {
+        _displayOff = off;
+        LiveChanged.Set();
+    }
+
     /// <summary>Which LHM hardware groups the configured panels actually read.</summary>
     public static SensorNeeds Needs(params PanelSettings[] panels)
     {
@@ -457,6 +470,37 @@ public static class PanelRunner
                 // Publish only once the snapshot is complete; readers take the reference.
                 Volatile.Write(ref _latestSnap, snap);
                 Interlocked.Increment(ref _snapVersion);
+            }
+
+            // Display off: keep each panel dark and its stream alive instead of closing it.
+            if (_displayOff)
+            {
+                foreach (var state in states)
+                {
+                    if (!state.Blanked)
+                    {
+                        state.Blanked = true;
+                        try { state.Backend.SetBrightness(0); } catch { }
+                        state.BlackJpeg ??= FrameRenderer.Black(state.Backend.Width, state.Backend.Height);
+                        state.Backend.PushFrame(state.BlackJpeg);
+                        state.NextFrame = now.AddSeconds(1);
+                    }
+                    else if (now >= state.NextFrame)
+                    {
+                        state.NextFrame = now.AddSeconds(1);
+                        state.Backend.PushFrame(state.BlackJpeg!); // the FX360 reverts to standby on a stalled stream
+                    }
+                }
+                WaitHandle.WaitAny(new[] { ct.WaitHandle, LiveChanged }, 200);
+                continue;
+            }
+            foreach (var state in states)
+            {
+                if (!state.Blanked) continue;
+                state.Blanked = false;
+                try { state.Backend.SetBrightness(state.Settings.Brightness); } catch { }
+                state.LastKey = null;
+                state.NextFrame = DateTime.MinValue;
             }
 
             // Render every due frame first, then hand them to the backends in one

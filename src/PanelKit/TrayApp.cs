@@ -24,10 +24,6 @@ public class TrayApp : Form
     private readonly string _configPath;
     private IntPtr _powerNotify;
     private ToolStripMenuItem? _trayStart, _trayStop;
-    private bool _autoStopped; // stopped because the display turned off
-    // The secure desktop (UAC) can send "display off" without its "on": reconcile
-    // with real user activity instead of trusting the last event forever.
-    private readonly System.Windows.Forms.Timer _displayTimer = new() { Interval = 2000 };
 
     public TrayApp(string configPath)
     {
@@ -80,19 +76,6 @@ public class TrayApp : Form
         _tray.DoubleClick += (_, _) => { Show(); WindowState = FormWindowState.Normal; Activate(); };
 
         FormClosing += (_, e) => { if (e.CloseReason == CloseReason.UserClosing) { e.Cancel = true; Hide(); } };
-
-        _displayTimer.Tick += (_, _) => ReconcileDisplay();
-        _displayTimer.Start();
-    }
-
-    /// <summary>Restarts the loop when it was stopped by a display-off that never reported on.</summary>
-    private void ReconcileDisplay()
-    {
-        if (!_autoStopped || _running) return;
-        // Recent input means the display is on, whatever the last notification said.
-        if (!DisplayPower.IsOn && DisplayPower.IdleMilliseconds() > 5000) return;
-        _autoStopped = false;
-        Start();
     }
 
     private void Log(string msg)
@@ -127,10 +110,8 @@ public class TrayApp : Form
         _worker.Start();
     }
 
-    public void Stop(bool fromDisplay = false)
+    public void Stop()
     {
-        // A manual stop cancels the automatic restart on resume.
-        if (!fromDisplay) _autoStopped = false;
         if (!_running) return;
         _running = false;
         try { _cts?.Cancel(); } catch { }
@@ -245,24 +226,15 @@ public class TrayApp : Form
 
     private void OnDisplayPowerChanged()
     {
-        if (!DisplayPower.IsOn)
-        {
-            // Same as Detener: closing both devices is what fully turns them off
-            // (a black frame leaves the backlight on).
-            if (_running) { _autoStopped = true; Stop(fromDisplay: true); }
-        }
-        else if (_autoStopped)
-        {
-            _autoStopped = false;
-            Start();
-        }
+        // Blank the panels but keep their sessions open: closing them makes the
+        // firmware fall back to its splash animation, which stays dimly lit.
+        PanelRunner.SetDisplayOff(!DisplayPower.IsOn);
     }
 
     protected override void Dispose(bool disposing)
     {
         if (disposing)
         {
-            _displayTimer.Dispose();
             Stop();
             _tray?.Dispose();
         }
