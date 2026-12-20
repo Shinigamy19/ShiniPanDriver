@@ -320,6 +320,7 @@ public static class PanelRunner
             }
             foreach (var e in s.Elements)
             {
+                if (e.Id == "spectrum") n.Audio = true;
                 if (e.Id == "cpuFan") n.Motherboard = true;
                 else if (e.Id.StartsWith("cpu")) n.Cpu = true;
                 else if (e.Id.StartsWith("gpu")) n.Gpu = true;
@@ -521,7 +522,7 @@ public static class PanelRunner
                             settings.TitleX, settings.TitleY, settings.SensorX, settings.SensorY, settings.ClockX, settings.ClockY,
                             overlay.Count > 0 ? overlay : null, round, settings.Fit, settings.ShowClock,
                             images.Count > 0 ? images : null, bgRect, settings.RoundRadius, settings.RoundRing, settings.RingColor,
-                            settings.ResolveJpegQuality(b.PreferredJpegQuality), state.Typeface);
+                            settings.ResolveJpegQuality(b.PreferredJpegQuality), state.Typeface, snap.Spectrum);
                         pending.Add((b, jpeg));
                         state.LastKey = k;
                         state.LastJpeg = jpeg;

@@ -69,6 +69,7 @@ public static class Measurements
         new("time", "Time", "TIME", s => s.Time.ToString("HH:mm:ss")),
         new("worldTime", "World Time", "TIME", s => s.Time.ToString("HH:mm")),
         new("countdown", "Countdown", "DATE", s => "sin fecha"),
+        new("spectrum", "Audio Spectrum", "AUDIO", s => s.Volume > 0 ? $"{s.Volume * 100:F0}%" : "--", s => s.Volume),
         new("timeShort", "Time (HH:mm)", "TIME", s => s.Time.ToString("HH:mm")),
         new("date", "Date", "DATE", s => s.Time.ToString("yyyy-MM-dd")),
         new("dateLong", "Date (long)", "DATE", s => s.Time.ToString("dddd dd MMM yyyy")),
@@ -201,7 +202,7 @@ public static class Measurements
             string text = title == null ? value : $"{title}: {value}";
 
             // Widgets needing a fraction fall back to text when the measurement has none.
-            string widget = e.Widget == "bar" || e.Widget == "gauge" ? e.Widget : "text";
+            string widget = e.Widget is "bar" or "gauge" or "spectrum" ? e.Widget : "text";
             double norm = 0;
             if (widget != "text")
             {

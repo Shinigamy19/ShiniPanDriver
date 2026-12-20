@@ -30,6 +30,12 @@ public class SensorSnapshot
     public float NetDownKbs { get; set; }
     public DateTime Time { get; set; } = DateTime.Now;
 
+    /// <summary>Smoothed audio spectrum bands 0..1 (null when the analyzer is off).</summary>
+    public float[]? Spectrum { get; set; }
+
+    /// <summary>Overall output loudness 0..1.</summary>
+    public float Volume { get; set; }
+
     public PanelKit.Rendering.Measurements.WeatherData? Weather { get; set; }
 
     public string ToDisplayString(bool showCpu = true, bool showGpu = true, bool showRam = true, bool showClocks = false, bool showFans = false, bool showNames = true, bool showDisk = true, bool showNetwork = true)
@@ -72,9 +78,12 @@ public class SensorSnapshot
 public class SensorNeeds
 {
     public bool Cpu, Gpu, Memory, Motherboard, Network;
+    /// <summary>WASAPI loopback for the audio spectrum (independent of LHM).</summary>
+    public bool Audio;
     public bool Any => Cpu || Gpu || Memory || Motherboard || Network;
     public override string ToString() =>
-        Any ? string.Join(",", new[] { Cpu ? "cpu" : null, Gpu ? "gpu" : null, Memory ? "ram" : null, Motherboard ? "fans" : null, Network ? "net" : null }.Where(x => x != null))
+        (Any || Audio)
+            ? string.Join(",", new[] { Cpu ? "cpu" : null, Gpu ? "gpu" : null, Memory ? "ram" : null, Motherboard ? "fans" : null, Network ? "net" : null, Audio ? "audio" : null }.Where(x => x != null))
             : "none (LHM not loaded)";
 }
 
@@ -86,12 +95,14 @@ public class SensorReader : IDisposable
     private readonly string _systemDrive = Path.GetPathRoot(Environment.SystemDirectory) ?? "C:\\";
 
     private readonly bool _useLhm;
+    private SpectrumAnalyzer? _spectrum;
 
     public SensorReader() : this(new SensorNeeds { Cpu = true, Gpu = true, Memory = true, Motherboard = true, Network = true }) { }
 
     public SensorReader(SensorNeeds needs)
     {
         _useLhm = needs.Any;
+        if (needs.Audio) _spectrum = new SpectrumAnalyzer();
         _computer = new Computer
         {
             IsCpuEnabled = needs.Cpu,
@@ -109,6 +120,7 @@ public class SensorReader : IDisposable
 
     public void Open()
     {
+        _spectrum?.Start();
         if (!_useLhm) return;
         try { _computer.Open(); _opened = true; }
         catch { _opened = false; }
@@ -117,6 +129,11 @@ public class SensorReader : IDisposable
     public SensorSnapshot Read()
     {
         var snap = new SensorSnapshot();
+        if (_spectrum != null)
+        {
+            snap.Spectrum = _spectrum.Levels();
+            snap.Volume = _spectrum.Volume;
+        }
         if (_useLhm && !_opened) { try { _computer.Open(); _opened = true; } catch { } }
         if (_opened) try
         {
@@ -229,6 +246,8 @@ public class SensorReader : IDisposable
 
     public void Dispose()
     {
+        _spectrum?.Dispose();
+        _spectrum = null;
         if (_opened) try { _computer.Close(); } catch { }
     }
 }

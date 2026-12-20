@@ -13,11 +13,12 @@ public static class FrameRenderer
         IReadOnlyList<(string text, int x, int y, string widget, double norm, string? color, float size)>? overlay = null, bool roundFrame = false,
         string fit = "contain", bool showClock = true,
         IReadOnlyList<(SKBitmap bmp, int x, int y, int w, int h)>? images = null, SKRect? backgroundRect = null,
-        int roundRadius = 0, bool roundRing = true, string? ringColor = null, int jpegQuality = 80, SKTypeface? typeface = null)
+        int roundRadius = 0, bool roundRing = true, string? ringColor = null, int jpegQuality = 80, SKTypeface? typeface = null,
+        float[]? spectrum = null)
     {
         using var bmp = RenderBitmap(width, height, title, rotationDeg, background, sensorText,
             titleX, titleY, sensorX, sensorY, clockX, clockY, overlay, roundFrame, fit, showClock, images, backgroundRect,
-            roundRadius, roundRing, ringColor, typeface);
+            roundRadius, roundRing, ringColor, typeface, spectrum);
         using var img = SKImage.FromBitmap(bmp);
         using var data = img.Encode(SKEncodedImageFormat.Jpeg, jpegQuality);
         return data.ToArray();
@@ -40,7 +41,7 @@ public static class FrameRenderer
         IReadOnlyList<(string text, int x, int y, string widget, double norm, string? color, float size)>? overlay = null, bool roundFrame = false,
         string fit = "contain", bool showClock = true,
         IReadOnlyList<(SKBitmap bmp, int x, int y, int w, int h)>? images = null, SKRect? backgroundRect = null,
-        int roundRadius = 0, bool roundRing = true, string? ringColor = null, SKTypeface? typeface = null)
+        int roundRadius = 0, bool roundRing = true, string? ringColor = null, SKTypeface? typeface = null, float[]? spectrum = null)
     {
         var info = new SKImageInfo(width, height, SKColorType.Bgra8888, SKAlphaType.Premul);
         var bmp = new SKBitmap(info);
@@ -165,6 +166,11 @@ public static class FrameRenderer
                     if (widget == "gauge")
                     {
                         DrawGauge(c, p2, text, ox, oy, norm, fontSize, fg);
+                        continue;
+                    }
+                    if (widget == "spectrum")
+                    {
+                        DrawSpectrum(c, spectrum, ox, oy, width, height, roundFrame, minSide);
                         continue;
                     }
 
@@ -299,6 +305,35 @@ public static class FrameRenderer
         if (norm < 0.5) return new SKColor(80, 200, 120);
         if (norm < 0.8) return new SKColor(240, 180, 60);
         return new SKColor(230, 90, 80);
+    }
+
+    /// <summary>
+    /// Audio spectrum: one rounded bar per band, cyan fading to violet. Centred inside
+    /// the round window; anchored at (x, y) otherwise.
+    /// </summary>
+    private static void DrawSpectrum(SKCanvas c, float[]? bands, float x, float y, int width, int height, bool roundFrame, float minSide)
+    {
+        if (bands == null || bands.Length == 0) return;
+        int n = bands.Length;
+        float areaW = roundFrame ? minSide * 0.56f : Math.Max(120, width - 2 * x);
+        float maxH = roundFrame ? minSide * 0.16f : Math.Max(40, height / 6f);
+        float left = roundFrame ? width / 2f - areaW / 2f : x;
+        float baseY = roundFrame ? y + maxH / 2f : y;
+        float gap = areaW / n;
+        float barW = Math.Max(2, gap * 0.65f);
+        using var paint = new SKPaint { IsAntialias = true };
+        for (int i = 0; i < n; i++)
+        {
+            float t = n > 1 ? (float)i / (n - 1) : 0;
+            float v = Math.Max(0, Math.Min(1, bands[i]));
+            float h = Math.Max(2, v * maxH);
+            paint.Color = new SKColor(
+                (byte)(0x7D + (0x6D - 0x7D) * t),
+                (byte)(0xE8 + (0x28 - 0xE8) * t),
+                (byte)(0xFF + (0xD9 - 0xFF) * t));
+            float bx = left + i * gap;
+            c.DrawRoundRect(new SKRect(bx, baseY - h, bx + barW, baseY), barW / 2f, barW / 2f, paint);
+        }
     }
 }
 

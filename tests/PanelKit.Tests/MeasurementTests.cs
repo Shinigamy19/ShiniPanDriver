@@ -18,7 +18,7 @@ public class MeasurementTests
             "cpuPower", "gpuPower", "cpuModel", "gpuModel", "gpuMemory",
             "ramUsage", "ramUsedGb", "ramFreeGb", "ramTotalGb", "ramUsedMb", "ramFreeMb", "ramTotalMb",
             "diskUsage", "netSpeed", "netUp", "netDown", "gpuMemUsed", "cpuFan", "gpuFan",
-            "time", "timeShort", "date", "dateLong", "weekday", "worldTime", "countdown", "weather",
+            "time", "timeShort", "date", "dateLong", "weekday", "worldTime", "countdown", "spectrum", "weather",
         };
         foreach (var id in expected)
             Assert.NotNull(Measurements.Find(id));

@@ -98,6 +98,7 @@ public class ConfigForm : Form
     {
         "bar" => "Barra de progreso",
         "gauge" => "Gauge circular",
+        "spectrum" => "Espectro de audio",
         _ => "Texto",
     };
 
@@ -105,6 +106,7 @@ public class ConfigForm : Form
     {
         1 => "bar",
         2 => "gauge",
+        3 => "spectrum",
         _ => "text",
     };
 
@@ -735,7 +737,7 @@ public class ConfigForm : Form
             BackColor = Color.FromArgb(24, 24, 34),
             ForeColor = Color.White,
         };
-        _placedWidget.Items.AddRange(new object[] { "Texto", "Barra de progreso", "Gauge circular" });
+        _placedWidget.Items.AddRange(new object[] { "Texto", "Barra de progreso", "Gauge circular", "Espectro de audio" });
         _placedWidget.SelectedIndexChanged += (_, _) => UpdateSelectedPlaced();
         AddRightLabel("Color:", 310, y);
         _placedColor = MakeButton("", 360, y - 4, 44, 26);
@@ -2126,7 +2128,7 @@ public class ConfigForm : Form
             using (var frame = FrameRenderer.RenderBitmap(w, h, settings.ShowTitle ? "ShiniPanDriver" : "", viewRot, bg, sensorText,
                 settings.TitleX, settings.TitleY, settings.SensorX, settings.SensorY, settings.ClockX, settings.ClockY,
                 overlay.Count > 0 ? overlay : null, round, settings.Fit, settings.ShowClock,
-                images.Count > 0 ? images : null, bgRect, settings.RoundRadius, settings.RoundRing, settings.RingColor, PreviewTypeface()))
+                images.Count > 0 ? images : null, bgRect, settings.RoundRadius, settings.RoundRing, settings.RingColor, PreviewTypeface(), snap.Spectrum))
                 newImg = ToGdi(frame);
 
             // Always compose at the control size with bicubic filtering: PictureBox's own
