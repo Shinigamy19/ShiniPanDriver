@@ -117,3 +117,5 @@ Test runner: dotnet test (xUnit) + manual hardware verification via elevated pro
 
 - T39 | S4 | inline | DONE: the water panel stayed dimly lit with the vendor splash after closing. Bench on the real panel: black frame + brightness 0 keeps it fully dark even after the stream closes; DIS is what makes the firmware show the splash. Close now sends black + LIG 0 with a short drain wait. 56 xUnit tests. Commit 5add4f8.
 
+- T40 | S5 | inline | DONE: rebrand to ShiniPanDriver: user-visible strings (tray, windows, balloons, on-panel title), a new SkiaSharp-generated geometric logo (docs/logo.png + multi-size panelkit.ico), the README rewritten in Spanish with the current architecture and hardware notes, and the public GitHub repo ShiniPanDriver created (github.com/Shinigamy19/ShiniPanDriver, master pushed). The assembly keeps the PanelKit.exe name. Commit d4eb1eb.
+
