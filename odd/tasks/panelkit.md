@@ -131,3 +131,5 @@ Test runner: dotnet test (xUnit) + manual hardware verification via elevated pro
 
 - T46 | S5 | inline | DONE: preset preview + user presets. Selecting a preset previews it in the editor (_presetPreview) without touching the config; dragging is disabled while previewing. "Guardar lo actual como preset" saves both panels to presets.json next to the config (source "MÃ­o"), deletable, so setups can be switched at will. Harness PRESETS TEST PASS (previewOnly/applied/saved); 66 xUnit tests. Commit be93012.
 
+- T47 | S5 | inline | DONE: LICENSE.md added - free use for everyone, no commercial use, derivatives keep the same license, as-is without warranty. The README's license section links it. Commit 8c31682.
+
