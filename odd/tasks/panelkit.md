@@ -129,3 +129,5 @@ Test runner: dotnet test (xUnit) + manual hardware verification via elevated pro
 
 - T45 | S4 | inline | DONE: the water panel showed the vendor splash when the display turned off. The loop used to stop and close the devices, and the FX firmware then falls back to its splash. Now display-off only blanks: brightness 0 + black frame repeated once per second (keeps the stream alive), restoring brightness and forcing a redraw on display-on. The tray's auto-stop/reconcile timer was removed as dead code. Verified with a headless run toggling display off/on; 65 xUnit tests. Commit e9cc729.
 
+- T46 | S5 | inline | DONE: preset preview + user presets. Selecting a preset previews it in the editor (_presetPreview) without touching the config; dragging is disabled while previewing. "Guardar lo actual como preset" saves both panels to presets.json next to the config (source "MÃ­o"), deletable, so setups can be switched at will. Harness PRESETS TEST PASS (previewOnly/applied/saved); 66 xUnit tests. Commit be93012.
+
