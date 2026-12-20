@@ -127,3 +127,5 @@ Test runner: dotnet test (xUnit) + manual hardware verification via elevated pro
 
 - T44 | S5 | inline | DONE: Presets tab. PresetLibrary has 5 built-in templates (Reloj minimal, Sensores completos, Temperaturas grandes, Red y disco, Espectro de audio) plus the readable Vmax backup themes imported at runtime (name + background image when the file exists). ID-COOLING profiles are ACL-protected/encrypted - not importable. The editor top bar gained Presets (list + Aplicar al panel actual / a ambos). Harness PRESETS TEST PASS (18 presets); 65 xUnit tests. Commit 40ae1a3.
 
+- T45 | S4 | inline | DONE: the water panel showed the vendor splash when the display turned off. The loop used to stop and close the devices, and the FX firmware then falls back to its splash. Now display-off only blanks: brightness 0 + black frame repeated once per second (keeps the stream alive), restoring brightness and forcing a redraw on display-on. The tray's auto-stop/reconcile timer was removed as dead code. Verified with a headless run toggling display off/on; 65 xUnit tests. Commit e9cc729.
+
