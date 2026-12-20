@@ -119,3 +119,5 @@ Test runner: dotnet test (xUnit) + manual hardware verification via elevated pro
 
 - T40 | S5 | inline | DONE: rebrand to ShiniPanDriver: user-visible strings (tray, windows, balloons, on-panel title), a new SkiaSharp-generated geometric logo (docs/logo.png + multi-size panelkit.ico), the README rewritten in Spanish with the current architecture and hardware notes, and the public GitHub repo ShiniPanDriver created (github.com/Shinigamy19/ShiniPanDriver, master pushed). The assembly keeps the PanelKit.exe name. Commit d4eb1eb.
 
+- T41 | S5 | inline | DONE: vendor widget batch 1. New measurements (RAM usado/libre/total en GB y MB, red subida/bajada, VRAM usada, hora corta, fecha larga, dÃ­a de la semana) y selector de fuente TTF por pantalla (FontPath, botÃ³n TTF... en Pantalla) aplicado a tÃ­tulo, reloj, texto de sensores y elementos colocados, en el panel y en la preview. CatÃ¡logo de 31 mediciones; harness FONT TEST PASS; 58 xUnit tests. Commit ea5f013.
+
