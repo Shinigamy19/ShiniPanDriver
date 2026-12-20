@@ -16,7 +16,9 @@ public class MeasurementTests
         {
             "cpuTemp", "gpuTemp", "cpuFreq", "gpuClock", "cpuUsage", "gpuUsage",
             "cpuPower", "gpuPower", "cpuModel", "gpuModel", "gpuMemory",
-            "ramUsage", "diskUsage", "netSpeed", "cpuFan", "gpuFan", "time", "date", "weather",
+            "ramUsage", "ramUsedGb", "ramFreeGb", "ramTotalGb", "ramUsedMb", "ramFreeMb", "ramTotalMb",
+            "diskUsage", "netSpeed", "netUp", "netDown", "gpuMemUsed", "cpuFan", "gpuFan",
+            "time", "timeShort", "date", "dateLong", "weekday", "weather",
         };
         foreach (var id in expected)
             Assert.NotNull(Measurements.Find(id));
@@ -331,6 +333,38 @@ public class MeasurementTests
         Assert.Equal(80, s.ResolveJpegQuality(45));   // explicit wins
         s.JpegQuality = 150;
         Assert.Equal(100, s.ResolveJpegQuality(45));  // clamped
+    }
+
+    [Fact]
+    public void VendorMeasurements_FormatFromTheSnapshot()
+    {
+        var s = Measurements.Sample();
+        s.Time = new DateTime(2026, 12, 20, 15, 4, 5);
+        // Same interpolation as the catalog: the decimal separator follows the OS culture.
+        Assert.Equal($"{13.4f:F1} GB", Measurements.Find("ramUsedGb")!.Format(s));
+        Assert.Equal($"{18.6f:F1} GB", Measurements.Find("ramFreeGb")!.Format(s));
+        Assert.Equal($"{32.0f:F1} GB", Measurements.Find("ramTotalGb")!.Format(s));
+        Assert.Equal($"{13.4f * 1024:F0} MB", Measurements.Find("ramUsedMb")!.Format(s));
+        Assert.Equal($"{18.6f * 1024:F0} MB", Measurements.Find("ramFreeMb")!.Format(s));
+        Assert.Equal($"{32.0f * 1024:F0} MB", Measurements.Find("ramTotalMb")!.Format(s));
+        Assert.Equal($"↑{1200:F0} KB/s", Measurements.Find("netUp")!.Format(s));
+        Assert.Equal($"↓{45000:F0} KB/s", Measurements.Find("netDown")!.Format(s));
+        Assert.Equal($"{6.2f:F1} GB", Measurements.Find("gpuMemUsed")!.Format(s));
+        Assert.Matches(@"^\d{2}:\d{2}$", Measurements.Find("timeShort")!.Format(s));
+        Assert.Matches(@"^\d{4}-\d{2}-\d{2}$", Measurements.Find("date")!.Format(s));
+        Assert.Equal(s.Time.ToString("dddd"), Measurements.Find("weekday")!.Format(s));
+        Assert.Contains("2026", Measurements.Find("dateLong")!.Format(s));
+    }
+
+    [Fact]
+    public void FontPath_Serializes()
+    {
+        var cfg = new AppConfig();
+        cfg.Fx.FontPath = @"C:\Windows\Fonts\arial.ttf";
+        var json = System.Text.Json.JsonSerializer.Serialize(cfg);
+        var back = System.Text.Json.JsonSerializer.Deserialize<AppConfig>(json)!;
+        Assert.Equal(@"C:\Windows\Fonts\arial.ttf", back.Fx.FontPath);
+        Assert.Null(back.Tx.FontPath);
     }
 
     [Fact]

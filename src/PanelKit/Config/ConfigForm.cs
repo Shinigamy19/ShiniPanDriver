@@ -41,6 +41,9 @@ public class ConfigForm : Form
     private Label? _brightnessValue;
     private NumericUpDown? _fps;
     private ComboBox? _quality;
+    private Label? _fontLabel;
+    private SKTypeface? _previewTypeface;
+    private string? _previewTypefacePath;
     private TrackBar? _rotation;
     private Label? _rotationValue;
     private Label? _zoomValue;
@@ -365,7 +368,7 @@ public class ConfigForm : Form
         _leftPanel.Controls.Clear();
         _rightPanel.Controls.Clear();
         _mode = null; _imageBox = null; _folderBox = null; _fileList = null;
-        _brightness = null; _brightnessValue = null; _fps = null; _quality = null; _rotation = null; _rotationValue = null; _layout = null; _interval = null;
+        _brightness = null; _brightnessValue = null; _fps = null; _quality = null; _fontLabel = null; _rotation = null; _rotationValue = null; _layout = null; _interval = null;
         _chkCpu = _chkGpu = _chkRam = _chkClocks = _chkFans = _chkNames = _chkDisk = _chkNet = null;
         _titleX = _titleY = _sensorX = _sensorY = _clockX = _clockY = null;
         _chkShowTitle = _chkShowClock = null;
@@ -749,6 +752,16 @@ public class ConfigForm : Form
         _rightPanel.Controls.Add(_chkShowTitle);
         y += 26;
 
+        // Text font: any TTF/OTF file, or the built-in one.
+        AddRightLabel("Fuente:", 12, y);
+        _fontLabel = new Label { Text = s.FontPath == null ? "(por defecto)" : Path.GetFileName(s.FontPath), Location = new Point(130, y + 3), Size = new Size(150, 20), ForeColor = Color.White };
+        var pickFont = MakeButton("TTF...", 286, y - 2, 60, 26);
+        pickFont.Click += (_, _) => BrowseFont();
+        var clearFont = MakeButton("X", 350, y - 2, 30, 26);
+        clearFont.Click += (_, _) => ApplyFont(null);
+        _rightPanel.Controls.AddRange(new Control[] { _fontLabel, pickFont, clearFont });
+        y += 30;
+
         AddRightLabel("Sensores X:", 12, y);
         _sensorX = MakeNum(130, y, -1, 9999, s.SensorX);
         AddRightLabel("Y:", 240, y);
@@ -1129,9 +1142,41 @@ public class ConfigForm : Form
         UpdatePreview();
     }
 
-    /// <summary>Adds an image element: a picture placed on the panel, movable and resizable.</summary>
-    private void AddImageElement()
+    private void BrowseFont()
     {
+        using var dlg = new OpenFileDialog
+        {
+            Filter = "Fuentes|*.ttf;*.otf|Todos|*.*",
+            InitialDirectory = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.Windows), "Fonts"),
+        };
+        if (dlg.ShowDialog() == DialogResult.OK) ApplyFont(dlg.FileName);
+    }
+
+    /// <summary>Sets the panel font (null = built-in) and refreshes the editor.</summary>
+    internal void ApplyFont(string? path)
+    {
+        Cur.FontPath = string.IsNullOrWhiteSpace(path) ? null : path;
+        if (_fontLabel != null) _fontLabel.Text = Cur.FontPath == null ? "(por defecto)" : Path.GetFileName(Cur.FontPath);
+        UpdatePreview();
+    }
+
+    /// <summary>The preview's typeface, reloaded only when the configured path changes.</summary>
+    private SKTypeface? PreviewTypeface()
+    {
+        var path = Cur.FontPath;
+        if (path == _previewTypefacePath) return _previewTypeface;
+        _previewTypeface?.Dispose();
+        _previewTypeface = null;
+        _previewTypefacePath = path;
+        if (!string.IsNullOrWhiteSpace(path) && File.Exists(path))
+        {
+            try { _previewTypeface = SKTypeface.FromFile(path); } catch { }
+        }
+        return _previewTypeface;
+    }
+
+    /// <summary>Adds an image element: a picture placed on the panel, movable and resizable.</summary>
+    private void AddImageElement()    {
         using var dlg = new OpenFileDialog
         {
             Filter = "ImÃ¡genes|*.png;*.jpg;*.jpeg;*.bmp;*.gif;*.webp|Todos|*.*",
@@ -2064,7 +2109,7 @@ public class ConfigForm : Form
             using (var frame = FrameRenderer.RenderBitmap(w, h, settings.ShowTitle ? "ShiniPanDriver" : "", viewRot, bg, sensorText,
                 settings.TitleX, settings.TitleY, settings.SensorX, settings.SensorY, settings.ClockX, settings.ClockY,
                 overlay.Count > 0 ? overlay : null, round, settings.Fit, settings.ShowClock,
-                images.Count > 0 ? images : null, bgRect, settings.RoundRadius, settings.RoundRing, settings.RingColor))
+                images.Count > 0 ? images : null, bgRect, settings.RoundRadius, settings.RoundRing, settings.RingColor, PreviewTypeface()))
                 newImg = ToGdi(frame);
 
             // Always compose at the control size with bicubic filtering: PictureBox's own

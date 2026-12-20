@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using System.Collections.Generic;
 using SkiaSharp;
 
@@ -13,11 +13,11 @@ public static class FrameRenderer
         IReadOnlyList<(string text, int x, int y, string widget, double norm, string? color, float size)>? overlay = null, bool roundFrame = false,
         string fit = "contain", bool showClock = true,
         IReadOnlyList<(SKBitmap bmp, int x, int y, int w, int h)>? images = null, SKRect? backgroundRect = null,
-        int roundRadius = 0, bool roundRing = true, string? ringColor = null, int jpegQuality = 80)
+        int roundRadius = 0, bool roundRing = true, string? ringColor = null, int jpegQuality = 80, SKTypeface? typeface = null)
     {
         using var bmp = RenderBitmap(width, height, title, rotationDeg, background, sensorText,
             titleX, titleY, sensorX, sensorY, clockX, clockY, overlay, roundFrame, fit, showClock, images, backgroundRect,
-            roundRadius, roundRing, ringColor);
+            roundRadius, roundRing, ringColor, typeface);
         using var img = SKImage.FromBitmap(bmp);
         using var data = img.Encode(SKEncodedImageFormat.Jpeg, jpegQuality);
         return data.ToArray();
@@ -40,7 +40,7 @@ public static class FrameRenderer
         IReadOnlyList<(string text, int x, int y, string widget, double norm, string? color, float size)>? overlay = null, bool roundFrame = false,
         string fit = "contain", bool showClock = true,
         IReadOnlyList<(SKBitmap bmp, int x, int y, int w, int h)>? images = null, SKRect? backgroundRect = null,
-        int roundRadius = 0, bool roundRing = true, string? ringColor = null)
+        int roundRadius = 0, bool roundRing = true, string? ringColor = null, SKTypeface? typeface = null)
     {
         var info = new SKImageInfo(width, height, SKColorType.Bgra8888, SKAlphaType.Premul);
         var bmp = new SKBitmap(info);
@@ -127,18 +127,18 @@ public static class FrameRenderer
                 // Each piece sits at the position the editor labels it with (title / clock / sensors).
                 p2.Color = SKColors.White;
                 if (!string.IsNullOrEmpty(title))
-                    using (var f = new SKFont(SKTypeface.Default, Math.Max(24, width / 16)))
+                    using (var f = new SKFont(typeface ?? SKTypeface.Default, Math.Max(24, width / 16)))
                         c.DrawText(title, tx, ty, SKTextAlign.Left, f, p2);
 
                 if (showClock)
-                    using (var f = new SKFont(SKTypeface.Default, Math.Max(18, width / 24)))
+                    using (var f = new SKFont(typeface ?? SKTypeface.Default, Math.Max(18, width / 24)))
                         c.DrawText(DateTime.Now.ToString("HH:mm:ss"), cx, cy, SKTextAlign.Left, f, p2);
 
                 if (!string.IsNullOrEmpty(sensorText))
                 {
                     p2.Color = new SKColor(100, 255, 100);
                     int y = sy;
-                    using var f = new SKFont(SKTypeface.Default, Math.Max(14, width / 40));
+                    using var f = new SKFont(typeface ?? SKTypeface.Default, Math.Max(14, width / 40));
                     foreach (var line in sensorText!.Split('\n'))
                     {
                         c.DrawText(line, sx, y, SKTextAlign.Left, f, p2);
@@ -168,7 +168,7 @@ public static class FrameRenderer
                         continue;
                     }
 
-                    using var f = Font(fontSize);
+                    using var f = Font(fontSize, typeface);
                     float drawX = ox;
                     if (roundFrame)
                     {
@@ -206,7 +206,7 @@ public static class FrameRenderer
     }
 
     /// <summary>
-    /// Returns a copy no larger than needed to cover <paramref name="w"/>×<paramref name="h"/>,
+    /// Returns a copy no larger than needed to cover <paramref name="w"/>Ã—<paramref name="h"/>,
     /// so huge photos are scaled once at load instead of every frame. Returns the input when already small.
     /// </summary>
     public static SKBitmap Downscale(SKBitmap src, int w, int h)
@@ -291,7 +291,7 @@ public static class FrameRenderer
         DrawShadowed(c, p, text, center.X, center.Y, SKTextAlign.Center, f, fg);
     }
 
-    private static SKFont Font(float size) => new(SKTypeface.Default, size) { Subpixel = true, Edging = SKFontEdging.Antialias };
+    private static SKFont Font(float size, SKTypeface? typeface = null) => new(typeface ?? SKTypeface.Default, size) { Subpixel = true, Edging = SKFontEdging.Antialias };
 
     /// <summary>Green -> amber -> red as the value fills up.</summary>
     private static SKColor BarColor(double norm)
@@ -301,3 +301,4 @@ public static class FrameRenderer
         return new SKColor(230, 90, 80);
     }
 }
+

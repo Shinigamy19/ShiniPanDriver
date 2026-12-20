@@ -37,6 +37,19 @@ public class BackendState : IDisposable
     // Decoded image elements, keyed by file path: stills, or animated players.
     private readonly Dictionary<string, SKBitmap> _elementImages = new(StringComparer.OrdinalIgnoreCase);
     private readonly Dictionary<string, GifPlayer> _elementGifs = new(StringComparer.OrdinalIgnoreCase);
+    private SKTypeface? _typeface;
+
+    /// <summary>Configured text font, or null for the built-in one.</summary>
+    public SKTypeface? Typeface => _typeface;
+
+    private void LoadTypeface()
+    {
+        _typeface?.Dispose();
+        _typeface = null;
+        var path = Settings.FontPath;
+        if (string.IsNullOrWhiteSpace(path) || !File.Exists(path)) return;
+        try { _typeface = SKTypeface.FromFile(path); } catch { }
+    }
 
     /// <summary>Image elements ready to draw: decoded once per file, animated ones at their current frame.</summary>
     public List<(SKBitmap bmp, int x, int y, int w, int h)> BuildImageOverlay()
@@ -76,6 +89,7 @@ public class BackendState : IDisposable
         IsTx = isTx;
         _slides = Media.ListImages(settings.ImageFolder);
         LoadMedia(log);
+        LoadTypeface();
     }
 
     private void LoadMedia(Action<string> log)
@@ -101,6 +115,7 @@ public class BackendState : IDisposable
         Settings = s;
         if (s.ImageFolder != prev.ImageFolder) { _slides = Media.ListImages(s.ImageFolder); _slideIdx = -1; _nextSlide = DateTime.MinValue; }
         if (s.Image != prev.Image) { LoadMedia(log); _nextSlide = DateTime.MinValue; }
+        if (s.FontPath != prev.FontPath) LoadTypeface();
         if (s.Brightness != prev.Brightness) try { Backend.SetBrightness(s.Brightness); } catch { }
         // Image elements may have changed path: decode them again.
         foreach (var bmp in _elementImages.Values) bmp.Dispose();
@@ -129,6 +144,8 @@ public class BackendState : IDisposable
     {
         Background?.Dispose();
         GifPlayer?.Dispose();
+        _typeface?.Dispose();
+        _typeface = null;
         foreach (var bmp in _elementImages.Values) bmp.Dispose();
         _elementImages.Clear();
         foreach (var gif in _elementGifs.Values) gif.Dispose();
@@ -504,7 +521,7 @@ public static class PanelRunner
                             settings.TitleX, settings.TitleY, settings.SensorX, settings.SensorY, settings.ClockX, settings.ClockY,
                             overlay.Count > 0 ? overlay : null, round, settings.Fit, settings.ShowClock,
                             images.Count > 0 ? images : null, bgRect, settings.RoundRadius, settings.RoundRing, settings.RingColor,
-                            settings.ResolveJpegQuality(b.PreferredJpegQuality));
+                            settings.ResolveJpegQuality(b.PreferredJpegQuality), state.Typeface);
                         pending.Add((b, jpeg));
                         state.LastKey = k;
                         state.LastJpeg = jpeg;

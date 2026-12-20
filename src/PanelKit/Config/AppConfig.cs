@@ -16,6 +16,9 @@ public class PanelSettings
     /// <summary>JPEG quality sent to this panel; 0 = automatic (the backend's preferred value).</summary>
     [JsonPropertyName("jpegQuality")] public int JpegQuality { get; set; }
 
+    /// <summary>TTF/OTF file for the text on this panel; null = the built-in font.</summary>
+    [JsonPropertyName("fontPath")] public string? FontPath { get; set; }
+
     /// <summary>Explicit quality wins; otherwise the backend's own value (what the device sustains).</summary>
     public int ResolveJpegQuality(int backendPreferred) => JpegQuality > 0 ? Math.Min(100, JpegQuality) : backendPreferred;
     [JsonPropertyName("rotation")] public int Rotation { get; set; } = 0;
