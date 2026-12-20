@@ -115,3 +115,5 @@ Test runner: dotnet test (xUnit) + manual hardware verification via elevated pro
 
 - 2026-12-19: Vmax autostart disabled. It was the scheduled task VmaxPowerBoot (logon trigger -> Vmax.exe); removing it needs admin, so the user ran `schtasks /Change /TN "VmaxPowerBoot" /DISABLE` in an admin terminal. Verified Disabled and Vmax.exe not running. Vmax.exe stays installed because PanelKit loads its DLSDevice for the TX916.
 
+- T39 | S4 | inline | DONE: the water panel stayed dimly lit with the vendor splash after closing. Bench on the real panel: black frame + brightness 0 keeps it fully dark even after the stream closes; DIS is what makes the firmware show the splash. Close now sends black + LIG 0 with a short drain wait. 56 xUnit tests. Commit 5add4f8.
+
