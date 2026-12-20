@@ -123,3 +123,5 @@ Test runner: dotnet test (xUnit) + manual hardware verification via elevated pro
 
 - T42 | S5 | inline | DONE: world time and countdown elements. PlacedElement.Extra (UTC offset "+3"/"-5.5" or target date "2027-01-01") with an Extra field in the placed-element properties; Measurements.FormatWithExtra applies it. Also repaired the mojibake my PowerShell bulk edits introduced (PS 5.1 reads BOM-less .cs as ANSI); the files now carry a BOM. 59 xUnit tests. Commits f8c4abf, f76138a.
 
+- T43 | S5 | inline | DONE: audio spectrum widget (the last vendor widget). SensorNeeds.Audio starts a SpectrumAnalyzer (NAudio WASAPI loopback of the default output): mono mix, windowed 1024-point radix-2 FFT, 24 log bands 40 Hz..16 kHz on a -70 dB scale, fast-attack/slow-decay smoothing. The snapshot carries Spectrum and Volume; the 'spectrum' measurement keeps the widget in the layout and FrameRenderer draws the bars (cyan to violet, centred in the round window). Editor widget list gained "Espectro de audio". Harness audio bench: a 1 kHz tone lights band 12 at 0.95 (AUDIO TEST PASS); 62 xUnit tests. Commit 44f9781.
+
