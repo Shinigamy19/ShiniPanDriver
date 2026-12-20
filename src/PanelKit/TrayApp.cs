@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using System.Drawing;
 using System.IO;
 using System.Threading;
@@ -33,7 +33,7 @@ public class TrayApp : Form
     {
         _configPath = configPath;
 
-        Text = "PanelKit - LCD Controller";
+        Text = "ShiniPanDriver - LCD Controller";
         Size = new Size(420, 320);
         MinimumSize = new Size(420, 320); // the controls stop making sense below this
         FormBorderStyle = FormBorderStyle.Sizable; // the log benefits from a bigger window
@@ -69,14 +69,14 @@ public class TrayApp : Form
         menu.Items.Add(_trayStart);
         menu.Items.Add(_trayStop);
         menu.Items.Add(new ToolStripSeparator());
-        menu.Items.Add("Configuración", null, (_, _) => OpenConfig());
+        menu.Items.Add("ConfiguraciÃ³n", null, (_, _) => OpenConfig());
         menu.Items.Add(new ToolStripSeparator());
         menu.Items.Add("Salir", null, (_, _) => { Stop(); Application.Exit(); });
 
         Icon appIcon = SystemIcons.Application;
         try { appIcon = Icon.ExtractAssociatedIcon(System.Diagnostics.Process.GetCurrentProcess().MainModule!.FileName!) ?? appIcon; } catch { }
 
-        _tray = new NotifyIcon { Icon = appIcon, Text = "PanelKit", ContextMenuStrip = menu, Visible = true };
+        _tray = new NotifyIcon { Icon = appIcon, Text = "ShiniPanDriver", ContextMenuStrip = menu, Visible = true };
         _tray.DoubleClick += (_, _) => { Show(); WindowState = FormWindowState.Normal; Activate(); };
 
         FormClosing += (_, e) => { if (e.CloseReason == CloseReason.UserClosing) { e.Cancel = true; Hide(); } };
@@ -112,7 +112,7 @@ public class TrayApp : Form
         _stopBtn.Enabled = _running;
         if (_trayStart != null) _trayStart.Enabled = !_running;
         if (_trayStop != null) _trayStop.Enabled = _running;
-        if (_tray != null) _tray.Text = _running ? "PanelKit - Ejecutando" : "PanelKit - Detenido";
+        if (_tray != null) _tray.Text = _running ? "ShiniPanDriver - Ejecutando" : "ShiniPanDriver - Detenido";
     }
 
     public void Start()
@@ -166,7 +166,7 @@ public class TrayApp : Form
         catch (Exception ex)
         {
             Log($"ERROR: {ex.Message}");
-            _tray.ShowBalloonTip(3000, "PanelKit", "Error: " + ex.Message, ToolTipIcon.Error);
+            _tray.ShowBalloonTip(3000, "ShiniPanDriver", "Error: " + ex.Message, ToolTipIcon.Error);
         }
         _running = false;
         UpdateStatus("Estado: Detenido");
@@ -198,9 +198,9 @@ public class TrayApp : Form
         // LHM needs elevation for CPU temperatures, clocks and fans; offer it instead of showing --.
         if (!WindowsUser.IsAdministrator())
         {
-            Log("Aviso: sin permisos de administrador no se leen temperaturas del CPU ni ventiladores. Usá 'Reiniciar como administrador' en la bandeja.");
-            _tray.ShowBalloonTip(6000, "PanelKit",
-                "Sin administrador no se leen temperaturas del CPU. Usá 'Reiniciar como administrador' en el menú de la bandeja.",
+            Log("Aviso: sin permisos de administrador no se leen temperaturas del CPU ni ventiladores. UsÃ¡ 'Reiniciar como administrador' en la bandeja.");
+            _tray.ShowBalloonTip(6000, "ShiniPanDriver",
+                "Sin administrador no se leen temperaturas del CPU. UsÃ¡ 'Reiniciar como administrador' en el menÃº de la bandeja.",
                 ToolTipIcon.Info);
         }
     }
@@ -269,3 +269,7 @@ public class TrayApp : Form
         base.Dispose(disposing);
     }
 }
+
+
+
+

@@ -18,7 +18,7 @@ internal static class Program
             first = single.WaitOne(TimeSpan.FromSeconds(8));
             if (!first)
             {
-                MessageBox.Show("PanelKit ya está abierto (mirá el ícono en la bandeja).", "PanelKit");
+                MessageBox.Show("ShiniPanDriver ya está abierto (mirá el ícono en la bandeja).", "ShiniPanDriver");
                 return;
             }
         }

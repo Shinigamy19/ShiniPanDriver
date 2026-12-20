@@ -1,140 +1,136 @@
-# panelkit — unified LCD controller (prototype)
+# ShiniPanDriver
 
-A lightweight, single-process controller that drives both internal USB LCD
-panels of this machine (VMAX TX916 strip + ID-COOLING FX360 LCD) without the
-heavy vendor stacks (Vmax.exe, ID-COOLING SPACE). One renderer, one JPEG
-encode, capped FPS, non-blocking device writes.
+![Logo](docs/logo.png)
 
-> Local-only prototype. No remote. Hardware-verified on the author's machine.
+Controlador liviano, en un solo proceso, para los dos paneles LCD internos conectados por USB (tira VMAX TX916 del gabinete + LCD ID-COOLING FX360 del water cooler), sin cargar los stacks pesados de los fabricantes (`Vmax.exe`, ID-COOLING SPACE). Un solo renderer, una sola codificación JPEG, FPS acotados y escrituras a dispositivo no bloqueantes.
 
-## Panels
+> Prototipo local. Sin remoto. Verificado en el hardware del autor.
 
-| Panel | VID:PID | Transport | Resolution | Backend |
+## Paneles
+
+| Panel | VID:PID | Transporte | Resolución | Backend |
 |---|---|---|---|---|
-| VMAX TX916 (gabinete strip) | `33C3:F101` | USB CDC ACM, COM8, 9600 baud | 1920×462 (logical 462×1920) | DLS (reflection over `Vmax.exe`) |
+| VMAX TX916 (tira del gabinete) | `33C3:F101` | USB CDC ACM, COM8, 9600 baudios | 1920×462 (lógico 462×1920) | DLS (reflexión sobre `Vmax.exe`) |
 | ID-COOLING FX360 LCD (water) | `2000:3000` | USB HID | 240×240 | HidSharp 2.6.4 |
 
-## Architecture
+Los dos paneles se manejan a la vez desde una misma configuración y editor.
 
-- `Backends/IPanelBackend.cs` — common interface (Open/PushFrame/SetBrightness/Close).
-- `Backends/DlsBackend.cs` — TX916 via reflection over `Vmax.Helper.DLSDevice`.
-- `Backends/Fx360Backend.cs` — FX360 via HidSharp.
-- `Rendering/FrameRenderer.cs` — SkiaSharp render → JPEG (quality 80), background/fit/rotation, text plus bar and gauge widgets, round-window layout.
-- `Rendering/Measurements.cs` — measurement catalog with normalized values for bar/gauge widgets.
-- `Sensors/SensorReader.cs` — LibreHardwareMonitor snapshot (polled once per second).
-- `PanelRunner.cs` + `TrayApp.cs` — tray app and the dual push loop. Each backend owns a background send thread with a "latest frame wins" queue, so the render loop never blocks on device I/O; both panels are enqueued in one burst so they update together.
-- `Config/ConfigForm.cs` — visual editor (Media / SlideShow / Pantalla) with a live, zoomable preview.
+## Arquitectura
 
-## Build
+- `Backends/IPanelBackend.cs` — interfaz común (`Open`/`PushFrame`/`SetBrightness`/`Close`) más `PreferredJpegQuality` (qué calidad aguanta cada panel).
+- `Backends/DlsBackend.cs` — TX916 por reflexión sobre `Vmax.Helper.DLSDevice`; resuelve el puerto COM solo (valor explícito, o el que Windows le asignó al dispositivo `VID_33C3&PID_F101`, con COM8 como último recurso).
+- `Backends/Fx360Backend.cs` — FX360 por HidSharp: reports HID de 1024 bytes con report id `0x00`, pausa real de 3 ms entre reports y un solo hilo de escritura.
+- `Rendering/FrameRenderer.cs` — render SkiaSharp → JPEG (calidad configurable), fondo/ajuste/rotación, texto y widgets de barra y gauge, ventana circular.
+- `Rendering/GifPlayer.cs` — GIF/WebP animados: avanza como máximo un frame por consulta y programa el siguiente según su propio delay (nunca saltea frames).
+- `Rendering/Measurements.cs` — catálogo de mediciones con valores normalizados para los widgets.
+- `Sensors/SensorReader.cs` — snapshot de LibreHardwareMonitor, leído fuera del loop de render.
+- `PanelRunner.cs` + `TrayApp.cs` — app de bandeja y loop de envío doble. Cada backend tiene su hilo de envío con cola "gana el último frame", así el render nunca se bloquea en I/O; los dos paneles se encolan juntos para actualizarse a la vez. `TimerResolution` sube la resolución del timer a 1 ms mientras corre el loop.
+- `Config/ConfigForm.cs` — editor visual (Media / SlideShow / Pantalla) con preview en vivo y zoom.
 
-Requires .NET SDK 10 (targets `net48`) and the Vmax install at
-`C:\Users\erosd\AppData\Local\Vmax\bin\Release` (for the DLS reflection).
+## Compilación
+
+Requiere .NET SDK 10 (apunta a `net48`) y la instalación de Vmax en
+`%LOCALAPPDATA%\Vmax\bin\Release` (para la reflexión DLS del TX916).
 
 ```sh
 cd src/PanelKit
 dotnet build
 ```
 
-## Run
+## Ejecución
 
-PanelKit is a **tray application** (no console window). Double-click to start; right-click the tray icon for Start/Stop/Config/Exit.
+ShiniPanDriver es una **app de bandeja** (sin ventana de consola). Doble clic para abrir; clic derecho en el ícono para Iniciar/Detener/Configuración/Salir.
 
 ```sh
-# run 8 s at 2 fps, both panels (CLI mode)
+# 8 s a 2 fps, ambos paneles (modo CLI)
 PanelKit.exe --duration 8 --fps 2
 
-# only the FX360, with a custom image
-PanelKit.exe --no-tx --image C:\path\to\image.png --duration 10
+# solo el FX360, con una imagen propia
+PanelKit.exe --no-tx --image C:\ruta\a\imagen.png --duration 10
 
-# TX916 only, brightness 60
+# solo TX916, brillo 60
 PanelKit.exe --no-fx --brightness 60 --duration 5
 
-# daemon (runs until Ctrl+C)
+# demonio (corre hasta Ctrl+C)
 PanelKit.exe
 
-# install as Windows service (admin)
+# instalar como servicio de Windows (admin)
 PanelKit.exe --install-service
-# uninstall
+# desinstalar
 PanelKit.exe --uninstall-service
 ```
 
-## Personalization
+> El ejecutable sigue llamándose `PanelKit.exe` (nombre interno del ensamblado); la marca y el repo son ShiniPanDriver.
 
-PanelKit includes a **visual config editor** (tray → "Configuración"). Three sections:
+## Arranque automático
 
-- **Media** — file list with thumbnails, background path, fit, brightness, FPS, rotation (0/90/180/270) and the window layout.
-- **SlideShow** — folder + interval.
-- **Pantalla** — measurement gallery (paginated) and sensor text toggles on the left; the placed-element list, per-element properties, legacy text positions, design and device diagnostics on the right. The settings panel scrolls, and groups have headers.
+Al iniciar sesión, la tarea programada `PanelKit` (Task Scheduler, nivel más alto = administrador, sin UAC cada vez) abre la app. OpenCode Desktop tiene su propio acceso directo en la carpeta de Inicio.
 
-The centre preview is live and interactive: drag elements to move them, drag a measurement from the gallery to place it, click a tile to add it, and Ctrl+wheel (or the status-bar controls) zooms. The status bar offers **Ajustar**, **1:1**, zoom −/+, **Miniaturas** −/+ (32–96 px for the file list and gallery tiles), and shows the current scale. Right-drag pans a zoomed preview. GIFs and videos animate in the preview.
+## Personalización
 
-Every edit is applied live to both running panels. Settings are saved to `panelkit.json`:
+Editor visual de configuración (bandeja → "Configuración"), tres secciones:
+
+- **Media** — lista de archivos con miniaturas, ruta del fondo, ajuste, brillo, FPS, calidad JPEG, rotación (0/90/180/270) y layout.
+- **SlideShow** — carpeta + intervalo.
+- **Pantalla** — galería de mediciones (paginada) y toggles de texto de sensores a la izquierda; lista de elementos colocados, propiedades por elemento, posiciones del texto clásico, diseño y diagnóstico del dispositivo a la derecha. El panel de ajustes tiene scroll y grupos con encabezados.
+
+El preview central es en vivo e interactivo: arrastrá elementos para moverlos, arrastrá una medición desde la galería para colocarla, clic en una miniatura para agregarla, y Ctrl+rueda (o los controles de la barra de estado) para zoom. GIFs y videos se animan en el preview. Todo cambio se aplica en vivo a los paneles.
+
+La configuración se guarda en `panelkit.json`:
 
 ```json
 {
-  "tx": { "enabled": true, "port": "COM8", "brightness": 80, "fps": 2, "rotation": 0, "mode": "image", "image": "C:\\img.png", "imageFolder": "C:\\slideshow", "imageFit": "contain", "slideshowSeconds": 10, "layout": "free" },
-  "fx": { "enabled": true, "brightness": 80, "fps": 2, "rotation": 180, "mode": "sensors", "layout": "round" },
+  "tx": { "enabled": true, "port": null, "brightness": 80, "fps": 30, "rotation": 0, "mode": "image", "image": "C:\\img.gif", "imageFolder": "C:\\imagenes", "imageFit": "contain", "slideshowSeconds": 10, "layout": "free", "jpegQuality": 80 },
+  "fx": { "enabled": true, "brightness": 80, "fps": 30, "rotation": 180, "mode": "image", "layout": "round", "jpegQuality": 45 },
   "duration": 0
 }
 ```
 
-Modes: `image` (static background + clock), `sensors` (CPU/GPU temp, load, RAM), `combined` (image + sensors overlay), `clock` (clock only).
+- `port`: `null` = autodetectar (lee del registro el COM del TX916). Un valor explícito manda.
+- `jpegQuality`: `0` = automático (lo que el backend declare); un valor explícito manda por pantalla. El FX360 va fluido a 25 fps con ~5 bloques (calidad 45) y se cae con más.
+- Modos: `image` (fondo + reloj), `sensors` (temp CPU/GPU, carga, RAM), `combined` (imagen + sensores), `clock` (solo reloj).
+- Media soportada: imágenes (PNG/JPG/BMP), GIF animados y video (MP4/AVI/MKV/MOV/WEBM convertido a GIF con FFmpeg).
+- Slideshow: `imageFolder` + `slideshowSeconds`.
+- Elementos colocados (`elements`): `x`, `y`, `title`, `showTitle`, `widget` (`text`/`bar`/`gauge`), `color` (`#RRGGBB`), `fontSize` (0 = auto).
 
-Supported media: static images (PNG/JPG/BMP), animated GIFs, and video (MP4/AVI/MKV/MOV/WEBM via FFmpeg conversion to GIF).
+Los argumentos CLI pisan los valores del archivo. Opciones: `--tx-port`, `--no-tx`, `--no-fx`, `--fps`, `--brightness`, `--duration` (0 = hasta Ctrl+C), `--image`.
 
-Slideshow: set `imageFolder` + `slideshowSeconds` to cycle images.
-
-`imageFit`: `cover` (fill and crop), `contain` (letterbox, default) or `stretch`. Media is decoded once and scaled to the panel at load time.
-
-Placed elements (`elements`) are customised one by one: `x`, `y`, `title`, `showTitle`, `widget` (`text`/`bar`/`gauge`), `color` (`#RRGGBB`) and `fontSize` (0 = auto). `layout` selects the absolute layout (`free`) or the ID-COOLING-style circular window (`round`). Weather elements use `weatherCity` / `weatherApiKey` (OpenWeatherMap; without a key a demo value is shown). Each panel renders at its own `fps`; hardware sensors are polled once per second.
-
-CLI args override config file values.
-
-Options: `--tx-port`, `--no-tx`, `--no-fx`, `--fps`, `--brightness`, `--duration` (0 = run until Ctrl+C), `--image`.
-
-## Hardware notes
+## Notas de hardware
 
 ### TX916 (DLS)
 
-- The panel is **not** the Hongtai 55AA family: `VID 33C3` but `PID F101` does not answer the Hongtai `0x55 0xAA` handshake at 2 Mbaud.
-- Real write path is `Vmax.Helper.DLSDevice`: `InitializeSerialPort` → `InitializeBuffers(width,height)` → `SaveLogoAsync(JPEG)` (~540 ms) → `SwitchLogoAsync(true)` to display.
-- Buffer dimensions must be `(462, 1920)` (width, height), not `(1920, 462)`.
-- `SwitchLogoAsync(true)` shows the custom frame; `false` shows the built-in animation.
-- The pushed frame **persists** in the panel's slot after PanelKit exits (the panel keeps showing it).
-- TX916 needs `Vmax.exe` stopped (it holds COM8) before PanelKit runs. PanelKit's elevated runner handles this.
+- El panel **no** es de la familia Hongtai 55AA: `VID 33C3` con `PID F101` no responde al handshake `0x55 0xAA` a 2 Mbaudios.
+- El camino de escritura real es `Vmax.Helper.DLSDevice`: `InitializeSerialPort` → `InitializeBuffers(width,height)` → `SaveLogoAsync(JPEG)` (~540 ms) → `SwitchLogoAsync(true)` para mostrar. `Project(bitmap, calidad)` es el camino rápido en vivo (16–25 ms por frame).
+- Las dimensiones del buffer deben ser `(462, 1920)` (ancho, alto), no `(1920, 462)`.
+- El frame queda guardado en el slot del panel después de cerrar ShiniPanDriver.
+- `Vmax.exe` no debe estar corriendo (usa COM8).
 
 ### FX360 (HID)
 
-- Protocol reverse-engineered via `fx_lcd_software` (w1n-ror): 32-byte header `CRT\0\0 DRA\0\0 LL LL(BE) B1 00×19` + baseline JPEG (4:2:0).
-- Sent in 1024-byte chunks, each prefixed with report id `0x00`, paced ~3 ms.
-- `DIS` at session start clears; `LIG` + byte sets brightness (0x64 = 100%).
-- The image must be rotated 180° to display upright.
-- **Live-streamed only**: the FX360 does not store images. When PanelKit stops (or the stream stalls > ~1.5 s), the panel reverts to its standby animation. To keep your content on screen, keep PanelKit running (it is meant to replace the vendor app as a daemon). `Close()` sends `DIS`, clearing the buffer.
+- Protocolo reverseado desde `fx_lcd_software` (w1n-ror): cabecera de 32 bytes `CRT\0\0 DRA\0\0 LL LL(BE) B1 00×19` + JPEG baseline (4:2:0).
+- Se envía en trozos de 1024 bytes, cada uno con report id `0x00`, espaciados ~3 ms (pausa real medida; `Thread.Sleep` tiene granularidad de ~15,6 ms y bajaba el panel a ~8 fps).
+- `DIS` limpia al iniciar la sesión; `LIG` + byte fija el brillo (0x64 = 100%).
+- La imagen se rota 180° para verse derecha.
+- **Solo streaming**: el FX360 no guarda imágenes. Al detenerse, el panel vuelve a su standby. Para apagarlo del todo (sin el splash atenuado del firmware) se le manda un frame negro + brillo 0 antes de cerrar la sesión.
+- El panel sostiene fluidamente unos 5 bloques por frame a 25 fps; frames más pesados lo hacen bajar de velocidad.
 
 ### Keep-alive
 
-- TX916: re-pushing every frame already satisfies the 1.5 s window.
-- FX360: the streaming loop itself is the keep-alive; if it stalls, the panel reverts to standby.
+- TX916: reenviar cada frame ya cubre la ventana de 1,5 s.
+- FX360: el propio loop de streaming es el keep-alive; si se traba, el panel vuelve a standby.
 
-## Known limitations
+## Limitaciones conocidas
 
-- Default 2 fps: `SaveLogoAsync` takes ~540 ms, so higher FPS just queues/drops frames and loads the CPU.
-- DLS backend depends on the Vmax install (obfuscated .NET Framework assembly). Reverse-engineering the DLS wire protocol was attempted via multiple capture methods, all blocked:
-  - ETW (Serial-ClassExtension, USBPORT, UCX): no I/O events captured for this CDC ACM device.
-  - USBPcap: driver installed and running, but device objects (`\\.\USBPcap1/2`) return access denied even elevated; PsExec as SYSTEM cannot install its service (blocked by Windows security).
-  - com0com: requires test mode + kernel driver install (high risk, deferred).
-  - Static analysis (ILSpy, REA/Ghidra): managed PE not supported or IL obfuscated (invalid method headers).
-  - The prototype keeps the DLS reflection path (a small helper, not the full vendor stack). Removing the dependency is a future milestone requiring a hardware serial tap or a different capture environment.
-- No automated hardware tests: the backends need the physical panels. Rendering, configuration, measurements and widget logic are covered by xUnit (37 tests, `dotnet test`).
-- Brightness for TX916 is a no-op (DLS exposes no brightness command in the reflected surface).
+- El DLS backend depende de la instalación de Vmax (ensamblado .NET ofuscado): el protocolo de cable del TX916 no se pudo capturar (ETW no ve I/O de este CDC ACM; USBPcap da acceso denegado incluso elevado; com0com requiere modo test + driver kernel). La reflexión es un helper chico, no el stack completo del fabricante.
+- Sin tests automáticos de hardware: los backends necesitan los paneles físicos. Render, configuración, mediciones y widgets están cubiertos por xUnit (`dotnet test`, 56 tests).
+- Brillo del TX916: no-op (DLS no expone comando de brillo en la superficie reflejada).
 
-## Protocol references
+## Referencias de protocolo
 
-- `odd/tasks/panelkit.md` — ODD feature doc (specs, tasks, log).
-- InfoPanel `JL-PROTOCOL.md` — Hongtai/Jungle Leopard protocol (not used by this PID, documented for completeness).
-- `fx_lcd_software` (w1n-ror) — FX360 HID protocol reference.
-- `serial-lcd-panel-client` (dinoyoshi) — Hongtai serial protocol reference.
+- `odd/tasks/panelkit.md` — documento ODD de la feature (specs, tareas, log).
+- `fx_lcd_software` (w1n-ror) — referencia del protocolo HID del FX360.
+- `serial-lcd-panel-client` (dinoyoshi) / InfoPanel `JL-PROTOCOL.md` — protocolo serial Hongtai (documentado para completitud; no lo usa este PID).
 
-## License
+## Licencia
 
-Prototype, no license yet.
+Prototipo, sin licencia definida todavía.

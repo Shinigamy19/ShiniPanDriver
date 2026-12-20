@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using System.Collections.Generic;
 using System.Diagnostics;
 using System.IO;
@@ -500,7 +500,7 @@ public static class PanelRunner
                     }
                     else
                     {
-                        var jpeg = FrameRenderer.Render(b.Width, b.Height, settings.ShowTitle ? "PANELKIT" : "", rot, bg, sensorText,
+                        var jpeg = FrameRenderer.Render(b.Width, b.Height, settings.ShowTitle ? "ShiniPanDriver" : "", rot, bg, sensorText,
                             settings.TitleX, settings.TitleY, settings.SensorX, settings.SensorY, settings.ClockX, settings.ClockY,
                             overlay.Count > 0 ? overlay : null, round, settings.Fit, settings.ShowClock,
                             images.Count > 0 ? images : null, bgRect, settings.RoundRadius, settings.RoundRing, settings.RingColor,
@@ -532,3 +532,4 @@ public static class PanelRunner
         sensors?.Dispose();
     }
 }
+
