@@ -250,9 +250,23 @@ public sealed class DlsBackend : IPanelBackend, IRateLimited
 
     public void Close()
     {
+        // The panel keeps the last frame after exit: leave it black, not the last picture.
+        if (_worker != null)
+        {
+            try
+            {
+                var black = Rendering.FrameRenderer.Black(_width, _height);
+                long before = Interlocked.Read(ref FramesSent);
+                PushFrame(black);
+                var sw = System.Diagnostics.Stopwatch.StartNew();
+                while (Interlocked.Read(ref FramesSent) == before && sw.ElapsedMilliseconds < 1500) Thread.Sleep(20);
+            }
+            catch { }
+        }
         _running = false;
         _signal.Set();
         try { _worker?.Join(2000); } catch { }
+        _worker = null;
         try { Invoke("CloseSerialPort"); } catch { }
     }
 

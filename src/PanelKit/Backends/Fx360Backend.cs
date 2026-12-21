@@ -150,7 +150,7 @@ public sealed class Fx360Backend : IPanelBackend
             foreach (var chunk in Fx360Frame.Chunk(Fx360Frame.BuildBlob(Rendering.FrameRenderer.Black(Width, Height))))
                 _stream?.Write(Fx360Frame.ToReport(chunk), 0, Fx360Frame.ReportSize);
             _stream?.Write(Fx360Frame.LigReport(0), 0, Fx360Frame.ReportSize);
-            Thread.Sleep(100);
+            Thread.Sleep(300);
         }
         catch { }
         try { _stream?.Close(); _stream?.Dispose(); } catch { }
