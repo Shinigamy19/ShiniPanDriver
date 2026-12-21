@@ -311,6 +311,12 @@ public class ConfigForm : Form
         _btnPresets.Click += (_, _) => SetSection("presets");
         topBar.Controls.AddRange(new Control[] { _btnMedia, _btnSlide, _btnDevice, _btnPresets });
 
+        // Save the current setup as a preset from anywhere, not only in the Presets tab.
+        var btnSavePreset = new Button();
+        StyleSectionButton(btnSavePreset, "Guardar preset", 950, 9, 95);
+        btnSavePreset.Click += (_, _) => SavePresetDialog();
+        topBar.Controls.Add(btnSavePreset);
+
         // Save button (top right, like vendor tools)
         var btnSave = new Button
         {

@@ -58,18 +58,18 @@ public class PanelSettings
         int h = ImageH > 0 ? ImageH : Math.Max(1, panelH - y);
         return (x, y, w, h);
     }
-    // Sensor display options
-    [JsonPropertyName("showCpu")] public bool ShowCpu { get; set; } = true;
-    [JsonPropertyName("showGpu")] public bool ShowGpu { get; set; } = true;
-    [JsonPropertyName("showRam")] public bool ShowRam { get; set; } = true;
-    [JsonPropertyName("showClocks")] public bool ShowClocks { get; set; } = true;
-    [JsonPropertyName("showFans")] public bool ShowFans { get; set; } = false;
-    [JsonPropertyName("showNames")] public bool ShowNames { get; set; } = true;
-    [JsonPropertyName("showDisk")] public bool ShowDisk { get; set; } = true;
-    [JsonPropertyName("showNetwork")] public bool ShowNetwork { get; set; } = true;
+    // Sensor display options (off by default: the panel starts clean, add what you want)
+    [JsonPropertyName("showCpu")] public bool ShowCpu { get; set; }
+    [JsonPropertyName("showGpu")] public bool ShowGpu { get; set; }
+    [JsonPropertyName("showRam")] public bool ShowRam { get; set; }
+    [JsonPropertyName("showClocks")] public bool ShowClocks { get; set; }
+    [JsonPropertyName("showFans")] public bool ShowFans { get; set; }
+    [JsonPropertyName("showNames")] public bool ShowNames { get; set; }
+    [JsonPropertyName("showDisk")] public bool ShowDisk { get; set; }
+    [JsonPropertyName("showNetwork")] public bool ShowNetwork { get; set; }
     // Fixed chrome of the free layout (title text and HH:mm:ss clock)
-    [JsonPropertyName("showTitle")] public bool ShowTitle { get; set; } = true;
-    [JsonPropertyName("showClock")] public bool ShowClock { get; set; } = true;
+    [JsonPropertyName("showTitle")] public bool ShowTitle { get; set; }
+    [JsonPropertyName("showClock")] public bool ShowClock { get; set; }
     // Element positions (-1 = auto/default)
     [JsonPropertyName("titleX")] public int TitleX { get; set; } = -1;
     [JsonPropertyName("titleY")] public int TitleY { get; set; } = -1;
