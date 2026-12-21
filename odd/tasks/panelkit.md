@@ -137,3 +137,5 @@ Test runner: dotnet test (xUnit) + manual hardware verification via elevated pro
 
 - T49 | S5 | inline | DONE: ID-COOLING water themes imported as presets. The profiles are readable folders: each .mPanelTheme has a manifest.json with its widgets (UUID, x/y, size, font, colour) and a background video; the round 1.5" model (RLCD_1_5, 240x240) matches the water panel. FromIdCoolingThemes maps monitor actions to measurements, progress bars to bar widgets (by their shown item), time/weather directly, pins the vendor positions and uses the video as the panel image. 67 xUnit tests; harness PRESETS TEST PASS (24 presets). Commit d5a0328.
 
+- T50 | S2/S5 | inline | DONE: new PanelSettings start clean - title, clock and every sensor text flag default off. The editor top bar gained "Guardar preset" so the current setup can be saved as a preset from any section (Presets tab still has it too, with delete). The harness snapshot check enables the sensor block explicitly. 67 xUnit tests. Commit 263462e.
+
