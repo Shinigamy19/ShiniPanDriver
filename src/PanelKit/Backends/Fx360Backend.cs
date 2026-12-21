@@ -17,6 +17,12 @@ public sealed class Fx360Backend : IPanelBackend
     private const int Pid = 0x3000;
     private HidDevice? _device;
     private HidStream? _stream;
+
+    // The firmware lights its splash animation as soon as the HID session closes,
+    // so a stop keeps the blanked session alive here (brightness 0) and the next
+    // Open reuses it. The vendor driver never closes its session either.
+    private static HidStream? _retainedStream;
+    private static HidDevice? _retainedDevice;
     private Thread? _worker;
     // One worker owns every HID write. Items are either a JPEG frame or a ready report
     // (brightness): writing a report from another thread corrupted the image transfer.
@@ -38,19 +44,39 @@ public sealed class Fx360Backend : IPanelBackend
     {
         try
         {
-            var devs = DeviceList.Local.GetHidDevices(Vid, Pid).ToList();
-            if (devs.Count == 0)
+            bool reused = false;
+            if (_retainedStream != null)
             {
-                Console.WriteLine("[FX360] device not found (VID 0x2000/PID 0x3000)");
-                return false;
+                // A retained session is only good if it still answers (the device
+                // may have been replugged while we were stopped).
+                try
+                {
+                    _retainedStream.Write(Fx360Frame.LigReport(100), 0, Fx360Frame.ReportSize);
+                    _stream = _retainedStream;
+                    _device = _retainedDevice;
+                    reused = true;
+                    Console.WriteLine("[FX360] reusing the blanked session");
+                }
+                catch { try { _retainedStream.Dispose(); } catch { } }
+                _retainedStream = null;
+                _retainedDevice = null;
             }
-            _device = devs[0];
-            _stream = _device.Open();
-            Console.WriteLine($"[FX360] opened {_device.DevicePath}");
+            if (!reused)
+            {
+                var devs = DeviceList.Local.GetHidDevices(Vid, Pid).ToList();
+                if (devs.Count == 0)
+                {
+                    Console.WriteLine("[FX360] device not found (VID 0x2000/PID 0x3000)");
+                    return false;
+                }
+                _device = devs[0];
+                _stream = _device.Open();
+                Console.WriteLine($"[FX360] opened {_device.DevicePath}");
 
-            // DIS at session start
-            _stream?.Write(Fx360Frame.DisReport(), 0, Fx360Frame.ReportSize);
-            Thread.Sleep(50);
+                // DIS at session start
+                _stream?.Write(Fx360Frame.DisReport(), 0, Fx360Frame.ReportSize);
+                Thread.Sleep(50);
+            }
             // brightness 100%
             SendBrightness(100);
 
@@ -143,18 +169,26 @@ public sealed class Fx360Backend : IPanelBackend
         _running = false;
         _signal.Set();
         try { _worker?.Join(2000); } catch { }
-        // A black frame plus brightness 0 leaves the panel fully dark and stays dark
-        // after the session ends; DIS alone makes the firmware show its dim splash.
+        _worker = null;
+        if (_stream == null) return;
+
+        // Blank the panel and KEEP the session: closing it makes the firmware
+        // light its splash animation. The next Open reuses it.
         try
         {
             foreach (var chunk in Fx360Frame.Chunk(Fx360Frame.BuildBlob(Rendering.FrameRenderer.Black(Width, Height))))
-                _stream?.Write(Fx360Frame.ToReport(chunk), 0, Fx360Frame.ReportSize);
-            _stream?.Write(Fx360Frame.LigReport(0), 0, Fx360Frame.ReportSize);
-            Thread.Sleep(300);
+                _stream.Write(Fx360Frame.ToReport(chunk), 0, Fx360Frame.ReportSize);
+            _stream.Write(Fx360Frame.LigReport(0), 0, Fx360Frame.ReportSize);
+            Thread.Sleep(100);
+            _retainedStream = _stream;
+            _retainedDevice = _device;
         }
-        catch { }
-        try { _stream?.Close(); _stream?.Dispose(); } catch { }
+        catch
+        {
+            try { _stream.Close(); _stream.Dispose(); } catch { }
+        }
         _stream = null;
+        _device = null;
     }
 
     public void Dispose() => Close();
