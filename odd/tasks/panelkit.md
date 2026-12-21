@@ -135,3 +135,5 @@ Test runner: dotnet test (xUnit) + manual hardware verification via elevated pro
 
 - T48 | S4 | inline | DONE: the TX916 stayed awake with its backlight on during display-off (the blanking wrote black frames every second, and the DLS API has no backlight command - proven by listing its full method surface). On display-off the TX backend is closed again (panel drops to standby) and reopened on display-on; the FX360 keeps its blanked session. 66 xUnit tests. Commit a8cfce4.
 
+- T49 | S5 | inline | DONE: ID-COOLING water themes imported as presets. The profiles are readable folders: each .mPanelTheme has a manifest.json with its widgets (UUID, x/y, size, font, colour) and a background video; the round 1.5" model (RLCD_1_5, 240x240) matches the water panel. FromIdCoolingThemes maps monitor actions to measurements, progress bars to bar widgets (by their shown item), time/weather directly, pins the vendor positions and uses the video as the panel image. 67 xUnit tests; harness PRESETS TEST PASS (24 presets). Commit d5a0328.
+
