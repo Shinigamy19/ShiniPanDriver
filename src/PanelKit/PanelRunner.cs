@@ -404,6 +404,7 @@ public static class PanelRunner
         // LHM reads can take hundreds of ms: run them off the loop and only take the result.
         int sensorBusy = 0;
         SensorSnapshot? pendingSnap = null;
+        bool txClosedForDisplay = false;
 
         // 1 ms timer resolution: at the default ~15.6 ms every 33 ms wait is jittered,
         // which shows as hiccups on both panels.
@@ -414,7 +415,8 @@ public static class PanelRunner
             var now = DateTime.Now;
 
             // Hot-plug: a panel connected later is picked up without restarting the app.
-            if (now >= nextRetry)
+            // While the display is off nothing is reopened (the TX is deliberately closed).
+            if (!_displayOff && now >= nextRetry)
             {
                 nextRetry = now.AddSeconds(5);
                 if (cfg.Tx.Enabled && !states.Any(s => s.IsTx)) { var s = OpenTx(false); if (s != null) states.Add(s); }
@@ -472,9 +474,20 @@ public static class PanelRunner
                 Interlocked.Increment(ref _snapVersion);
             }
 
-            // Display off: keep each panel dark and its stream alive instead of closing it.
+            // Display off: the TX916 is closed like before (the panel drops to standby);
+            // the FX360 keeps its session open and dark, because the firmware lights its
+            // splash as soon as the HID session closes.
             if (_displayOff)
             {
+                foreach (var state in states.ToList())
+                {
+                    if (!state.IsTx) continue;
+                    try { state.Backend.Close(); } catch { }
+                    try { state.Backend.Dispose(); } catch { }
+                    states.Remove(state);
+                    state.Dispose();
+                    txClosedForDisplay = true;
+                }
                 foreach (var state in states)
                 {
                     if (!state.Blanked)
@@ -493,6 +506,11 @@ public static class PanelRunner
                 }
                 WaitHandle.WaitAny(new[] { ct.WaitHandle, LiveChanged }, 200);
                 continue;
+            }
+            if (txClosedForDisplay)
+            {
+                txClosedForDisplay = false;
+                nextRetry = DateTime.MinValue; // reopen the case panel right away
             }
             foreach (var state in states)
             {
