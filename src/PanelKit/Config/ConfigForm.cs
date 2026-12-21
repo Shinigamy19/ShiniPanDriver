@@ -1218,7 +1218,7 @@ public class ConfigForm : Form
     {
         if (_presetList == null) return;
         _presetList.Items.Clear();
-        foreach (var p in PanelKit.Presets.PresetLibrary.All(PanelKit.Presets.PresetLibrary.VmaxBackupDir(), PresetStorePath))
+        foreach (var p in PanelKit.Presets.PresetLibrary.All(PanelKit.Presets.PresetLibrary.VmaxBackupDir(), PanelKit.Presets.PresetLibrary.IdCoolingProfilesDir(), PresetStorePath))
             _presetList.Items.Add(p);
         int index = 0;
         if (selectName != null)

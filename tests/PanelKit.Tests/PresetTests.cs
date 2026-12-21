@@ -69,9 +69,55 @@ public class PresetTests
         Assert.Equal(45, loaded[0].Fx!.JpegQuality);
 
         // All() puts them after the built-ins and keeps the vendor import optional.
-        var all = PresetLibrary.All(null, path);
+        var all = PresetLibrary.All(null, null, path);
         Assert.Contains(all, p => p.Name == "Mi setup");
         Assert.True(all.FindIndex(p => p.Name == "Mi setup") >= PresetLibrary.BuiltIn().Count);
         Directory.Delete(Path.GetDirectoryName(path)!, true);
+    }
+
+    [Fact]
+    public void FromIdCoolingThemes_MapsTheRoundLcdTheme()
+    {
+        var dir = Path.Combine(Path.GetTempPath(), "pk_idc_" + Guid.NewGuid().ToString("N"));
+        var theme = Path.Combine(dir, "RLCD_1_5-0001.mPanelTheme");
+        Directory.CreateDirectory(Path.Combine(theme, "Images"));
+        File.WriteAllBytes(Path.Combine(theme, "Images", "fondo.mp4"), new byte[] { 1 });
+        File.WriteAllText(Path.Combine(theme, "manifest.json"), @"
+        {
+          ""DeviceSerialNumber"": ""RLCD_1_5"",
+          ""ThemeNameTran"": { ""Name_en"": ""Black Ops"" },
+          ""ThemeBackground"": ""fondo.mp4"",
+          ""Actions"": {
+            ""a1"": { ""UUID"": ""com.hotspot.stream.system.cpu.temperature"",
+                      ""Settings"": { ""x"": 100, ""y"": 50, ""titleParameters"": { ""fontSize"": 65, ""color"": ""#ffaa00"" } } },
+            ""a2"": { ""UUID"": ""com.hotspot.stream.progressBar.Type_7"",
+                      ""Settings"": { ""x"": 10, ""y"": 200, ""titleParameters"": { ""showItem"": ""Cpu Usage"", ""foregroundColor"": ""#00aaff"" } } },
+            ""a3"": { ""UUID"": ""com.mirabox.streamdock.titleText2961.action8"",
+                      ""Settings"": { ""x"": 1, ""y"": 1, ""text"": ""CPU"" } }
+          }
+        }");
+        // A theme for another LCD model must be ignored.
+        var other = Path.Combine(dir, "FLCD_2_73-0001.mPanelTheme");
+        Directory.CreateDirectory(other);
+        File.WriteAllText(Path.Combine(other, "manifest.json"), @"{ ""DeviceSerialNumber"": ""FLCD_2_73"", ""Actions"": {} }");
+
+        var presets = PresetLibrary.FromIdCoolingThemes(dir);
+
+        Assert.Single(presets);
+        var p = presets[0];
+        Assert.Equal("Black Ops", p.Name);
+        Assert.Equal("ID-COOLING", p.Source);
+        Assert.Equal("round", p.Fx!.Layout);
+        Assert.Equal(Path.Combine(theme, "Images", "fondo.mp4"), p.Fx.Image);
+        Assert.Equal(2, p.Fx.Elements.Count); // the titleText label is not a measurement
+        var cpu = p.Fx.Elements.Find(e => e.Id == "cpuTemp")!;
+        Assert.Equal((100, 50), (cpu.X, cpu.Y));
+        Assert.Equal(65, cpu.FontSize);
+        Assert.Equal("#ffaa00", cpu.Color);
+        Assert.True(cpu.Pinned);
+        var bar = p.Fx.Elements.Find(e => e.Id == "cpuUsage")!;
+        Assert.Equal("bar", bar.Widget);
+        Assert.Equal("#00aaff", bar.Color);
+        Directory.Delete(dir, true);
     }
 }

@@ -94,6 +94,120 @@ public static class PresetLibrary
         return Directory.Exists(dir) ? dir : null;
     }
 
+    /// <summary>The ID-COOLING theme folder on this machine, if it exists.</summary>
+    public static string? IdCoolingProfilesDir()
+    {
+        var dir = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "HotSpot", "ID-COOLING", "profiles");
+        return Directory.Exists(dir) ? dir : null;
+    }
+
+    /// <summary>
+    /// ID-COOLING round-LCD themes (RLCD_1_5 = 240x240, our water panel) as presets.
+    /// Each theme is a folder with a manifest.json describing its widgets
+    /// (UUID, position, size, font, colour) and a background video.
+    /// </summary>
+    public static List<Preset> FromIdCoolingThemes(string? dir)
+    {
+        var list = new List<Preset>();
+        if (dir == null || !Directory.Exists(dir)) return list;
+        foreach (var themeDir in Directory.EnumerateDirectories(dir, "*.mPanelTheme"))
+        {
+            var manifest = Path.Combine(themeDir, "manifest.json");
+            if (!File.Exists(manifest)) continue;
+            try
+            {
+                using var doc = JsonDocument.Parse(File.ReadAllText(manifest));
+                var root = doc.RootElement;
+                var model = root.TryGetProperty("DeviceSerialNumber", out var m) ? m.GetString() : null;
+                if (model != "RLCD_1_5") continue; // only the round 1.5" matches the water panel
+
+                var name = root.TryGetProperty("ThemeNameTran", out var tn) && tn.TryGetProperty("Name_en", out var en)
+                    ? en.GetString() : Path.GetFileNameWithoutExtension(themeDir);
+
+                var settings = new PanelSettings
+                {
+                    Layout = "round",
+                    Fps = 30,
+                    ShowTitle = false,
+                    ShowClock = false,
+                    RoundRadius = 0,
+                    RoundRing = true,
+                };
+
+                if (root.TryGetProperty("ThemeBackground", out var bg) && bg.GetString() is { Length: > 0 } bgName)
+                {
+                    var p = Path.Combine(themeDir, "Images", bgName);
+                    if (File.Exists(p)) settings.Image = p;
+                }
+
+                if (root.TryGetProperty("Actions", out var actions) && actions.ValueKind == JsonValueKind.Object)
+                    foreach (var action in actions.EnumerateObject())
+                    {
+                        var a = action.Value;
+                        var uuid = a.TryGetProperty("UUID", out var u) ? u.GetString() ?? "" : "";
+                        if (!a.TryGetProperty("Settings", out var st) || st.ValueKind != JsonValueKind.Object) continue;
+                        var el = MapAction(uuid, st);
+                        if (el != null) settings.Elements.Add(el);
+                    }
+
+                list.Add(new Preset { Name = name ?? "ID-COOLING", Source = "ID-COOLING", Fx = settings });
+            }
+            catch { /* unreadable theme: skip it */ }
+        }
+        return list;
+    }
+
+    /// <summary>Maps one vendor action to our element (measurement id, widget, position, look).</summary>
+    private static PlacedElement? MapAction(string uuid, JsonElement st)
+    {
+        string? id = uuid switch
+        {
+            "com.hotspot.stream.system.cpu.temperature" => "cpuTemp",
+            "com.hotspot.stream.system.Gpu_Temperature" => "gpuTemp",
+            "com.hotspot.stream.system.Cpu_Clock" => "cpuFreq",
+            "com.hotspot.stream.system.Gpu_Core_Clock" => "gpuClock",
+            _ => null,
+        };
+
+        string widget = "text";
+        if (uuid.StartsWith("com.hotspot.stream.progressBar", StringComparison.Ordinal))
+        {
+            widget = "bar";
+            var show = st.TryGetProperty("titleParameters", out var tp) && tp.TryGetProperty("showItem", out var si)
+                ? si.GetString() : null;
+            id = show switch
+            {
+                "Cpu Usage" => "cpuUsage",
+                "Gpu Core Usage" => "gpuUsage",
+                "Memory Usage" => "ramUsage",
+                "Disk" => "diskUsage",
+                "Cpu Temperature" => "cpuTemp",
+                "Gpu Temperature" => "gpuTemp",
+                _ => null,
+            };
+        }
+        else if (uuid.StartsWith("com.mirabox.streamdock.time", StringComparison.Ordinal)) id = "time";
+        else if (uuid.StartsWith("com.mirabox.streamdock.weather", StringComparison.Ordinal)) id = "weather";
+
+        if (id == null) return null;
+
+        int x = st.TryGetProperty("x", out var xx) && xx.ValueKind == JsonValueKind.Number ? (int)xx.GetDouble() : 0;
+        int y = st.TryGetProperty("y", out var yy) && yy.ValueKind == JsonValueKind.Number ? (int)yy.GetDouble() : 0;
+        float size = 0;
+        string? color = null;
+        if (st.TryGetProperty("titleParameters", out var t))
+        {
+            if (t.TryGetProperty("fontSize", out var fs) && fs.ValueKind == JsonValueKind.Number) size = (float)fs.GetDouble();
+            if (t.TryGetProperty("color", out var c) && c.GetString() is { Length: > 0 } cs) color = cs;
+            if (t.TryGetProperty("foregroundColor", out var fc) && fc.GetString() is { Length: > 0 } fcs) color = fcs;
+        }
+        if (st.TryGetProperty("fontSize", out var fs2) && fs2.ValueKind == JsonValueKind.Number) size = (float)fs2.GetDouble();
+        if (color == null && st.TryGetProperty("color", out var c2) && c2.GetString() is { Length: > 0 } cs2) color = cs2;
+
+        // The vendor layout is absolute inside the round window: pin it so it is kept.
+        return new PlacedElement { Id = id, Widget = widget, X = x, Y = y, FontSize = size, Color = color, Pinned = true, ShowTitle = false };
+    }
+
     /// <summary>Reads the user's own saved presets; empty when the file is missing or broken.</summary>
     public static List<Preset> LoadUser(string? path)
     {
@@ -149,11 +263,12 @@ public static class PresetLibrary
     }
 
     /// <summary>Every preset: ours first, then the user's saved ones, then the imported vendor themes.</summary>
-    public static List<Preset> All(string? vmaxBackupDir, string? userPresetsPath = null)
+    public static List<Preset> All(string? vmaxBackupDir, string? idCoolingDir = null, string? userPresetsPath = null)
     {
         var list = BuiltIn();
         list.AddRange(LoadUser(userPresetsPath));
         list.AddRange(FromVmaxThemes(vmaxBackupDir));
+        list.AddRange(FromIdCoolingThemes(idCoolingDir));
         return list;
     }
 }
