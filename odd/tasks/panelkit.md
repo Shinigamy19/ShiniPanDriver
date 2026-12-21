@@ -139,3 +139,5 @@ Test runner: dotnet test (xUnit) + manual hardware verification via elevated pro
 
 - T50 | S2/S5 | inline | DONE: new PanelSettings start clean - title, clock and every sensor text flag default off. The editor top bar gained "Guardar preset" so the current setup can be saved as a preset from any section (Presets tab still has it too, with delete). The harness snapshot check enables the sensor block explicitly. 67 xUnit tests. Commit 263462e.
 
+- T51 | S4 | inline | DONE: the water panel did not come back from suspend (a dead HID handle was reused). On display-on every blanked panel is now closed and reopened, and Open re-initializes the FX (DIS + brightness) even when reusing a session. Fx360Backend also reports write faults (new IDetectsFaults) so the runner reopens it even without a display event. 67 xUnit tests. Commit 63e578e.
+
