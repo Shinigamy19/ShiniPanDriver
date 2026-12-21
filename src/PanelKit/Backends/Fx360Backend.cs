@@ -11,7 +11,7 @@ namespace PanelKit.Backends;
 /// Speaks the verified HID protocol: 32-byte CRT/DRA header + baseline JPEG,
 /// sent in 1024-byte chunks prefixed with report id 0x00.
 /// </summary>
-public sealed class Fx360Backend : IPanelBackend
+public sealed class Fx360Backend : IPanelBackend, IDetectsFaults
 {
     private const int Vid = 0x2000;
     private const int Pid = 0x3000;
@@ -36,6 +36,10 @@ public sealed class Fx360Backend : IPanelBackend
     public int Height => 240;
     public int RotationDegrees => 180;
 
+    // Set when a HID write fails (suspend, replug): the runner reopens the device.
+    private volatile bool _faulted;
+    public bool Faulted => _faulted;
+
     // The panel keeps up with 25 fps only while a frame is ~5 HID reports:
     // at 5 KB (quality 45) the animation is fluid, at 6 KB it falls behind.
     public int PreferredJpegQuality => 45;
@@ -48,7 +52,7 @@ public sealed class Fx360Backend : IPanelBackend
             if (_retainedStream != null)
             {
                 // A retained session is only good if it still answers (the device
-                // may have been replugged while we were stopped).
+                // may have been replugged or suspended while we were stopped).
                 try
                 {
                     _retainedStream.Write(Fx360Frame.LigReport(100), 0, Fx360Frame.ReportSize);
@@ -72,11 +76,10 @@ public sealed class Fx360Backend : IPanelBackend
                 _device = devs[0];
                 _stream = _device.Open();
                 Console.WriteLine($"[FX360] opened {_device.DevicePath}");
-
-                // DIS at session start
-                _stream?.Write(Fx360Frame.DisReport(), 0, Fx360Frame.ReportSize);
-                Thread.Sleep(50);
             }
+            // (Re)initialize the panel: after a suspend even a live handle needs it.
+            _stream?.Write(Fx360Frame.DisReport(), 0, Fx360Frame.ReportSize);
+            Thread.Sleep(50);
             // brightness 100%
             SendBrightness(100);
 
@@ -119,7 +122,11 @@ public sealed class Fx360Backend : IPanelBackend
                     if (item.report != null) _stream?.Write(item.report, 0, Fx360Frame.ReportSize);
                     else SendImage(item.jpeg!);
                 }
-                catch (Exception ex) { Console.WriteLine("[FX360] send err: " + ex.Message); }
+                catch (Exception ex)
+                {
+                    _faulted = true; // the runner will close and reopen the device
+                    Console.WriteLine("[FX360] send err: " + ex.Message);
+                }
             }
             else _signal.WaitOne(1000);
         }

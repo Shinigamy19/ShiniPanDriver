@@ -19,6 +19,15 @@ public interface IPanelBackend : IDisposable
 }
 
 /// <summary>
+/// A backend whose device can stop answering (suspend, replug): the runner closes
+/// and reopens it through the normal retry.
+/// </summary>
+public interface IDetectsFaults
+{
+    bool Faulted { get; }
+}
+
+/// <summary>
 /// A backend whose device cannot take the configured frame rate. The runner caps
 /// rendering to <see cref="SustainedFps"/> instead of producing frames that would
 /// be dropped anyway. 0 = not measured yet.

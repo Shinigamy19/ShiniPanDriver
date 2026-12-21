@@ -423,6 +423,17 @@ public static class PanelRunner
                 if (cfg.Fx.Enabled && !states.Any(s => !s.IsTx)) { var s = OpenFx(false); if (s != null) states.Add(s); }
             }
 
+            // A dead device (suspend, replug) is dropped so the retry reopens it.
+            foreach (var state in states.ToList())
+            {
+                if (state.Backend is not IDetectsFaults { Faulted: true }) continue;
+                try { state.Backend.Close(); } catch { }
+                try { state.Backend.Dispose(); } catch { }
+                states.Remove(state);
+                state.Dispose();
+                nextRetry = DateTime.MinValue;
+            }
+
             // A config saved in the editor is adopted in place, without reopening devices.
             var saved = Interlocked.Exchange(ref _savedConfig, null);
             if (saved != null)
@@ -512,13 +523,16 @@ public static class PanelRunner
                 txClosedForDisplay = false;
                 nextRetry = DateTime.MinValue; // reopen the case panel right away
             }
-            foreach (var state in states)
+            foreach (var state in states.ToList())
             {
                 if (!state.Blanked) continue;
-                state.Blanked = false;
-                try { state.Backend.SetBrightness(state.Settings.Brightness); } catch { }
-                state.LastKey = null;
-                state.NextFrame = DateTime.MinValue;
+                // A session that slept through a suspend may be dead: reopen it
+                // (Open re-initializes the panel with DIS + brightness).
+                try { state.Backend.Close(); } catch { }
+                try { state.Backend.Dispose(); } catch { }
+                states.Remove(state);
+                state.Dispose();
+                nextRetry = DateTime.MinValue;
             }
 
             // Render every due frame first, then hand them to the backends in one
