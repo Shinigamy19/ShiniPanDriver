@@ -133,3 +133,5 @@ Test runner: dotnet test (xUnit) + manual hardware verification via elevated pro
 
 - T47 | S5 | inline | DONE: LICENSE.md added - free use for everyone, no commercial use, derivatives keep the same license, as-is without warranty. The README's license section links it. Commit 8c31682.
 
+- T48 | S4 | inline | DONE: the TX916 stayed awake with its backlight on during display-off (the blanking wrote black frames every second, and the DLS API has no backlight command - proven by listing its full method surface). On display-off the TX backend is closed again (panel drops to standby) and reopened on display-on; the FX360 keeps its blanked session. 66 xUnit tests. Commit a8cfce4.
+
