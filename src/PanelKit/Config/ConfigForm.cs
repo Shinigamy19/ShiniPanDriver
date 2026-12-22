@@ -1557,10 +1557,14 @@ public class ConfigForm : Form
     /// GIFs and videos keep a player alive so the preview animates.</summary>
     private SKBitmap? GetPreviewBackground(string? path, int w, int h)
     {
-        if (path == null || !File.Exists(path)) { StopPreviewAnimation(); return null; }
+        if (path == null || !File.Exists(path)) { StopPreviewAnimation(); _bgKey = null; return null; }
         var key = $"{path}|{File.GetLastWriteTimeUtc(path).Ticks}|{w}x{h}";
         if (key == _bgKey)
-            return _previewGif != null ? _previewGif.GetCurrentFrame() : _bgCache;
+        {
+            var cached = _previewGif != null ? _previewGif.GetCurrentFrame() : _bgCache;
+            // A failed load (drive asleep, file busy) must not stick forever: retry it.
+            if (cached != null) return cached;
+        }
 
         _bgCache?.Dispose();
         _bgCache = null;

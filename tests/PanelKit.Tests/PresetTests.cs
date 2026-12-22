@@ -76,6 +76,27 @@ public class PresetTests
     }
 
     [Fact]
+    public void UserPresets_KeepTheBackground()
+    {
+        var path = Path.Combine(Path.GetTempPath(), "pk_presets_bg_" + Guid.NewGuid().ToString("N"), "presets.json");
+        var mine = new Preset
+        {
+            Name = "Con fondo",
+            Source = "Mío",
+            Tx = new PanelKit.Config.PanelSettings { Image = @"E:\Water\b477468df2355669d2ea2f66f21a8e8e.gif" },
+            Fx = new PanelKit.Config.PanelSettings { Image = @"E:\Water\pug-dance.gif" },
+        };
+        PresetLibrary.SaveUser(path, new System.Collections.Generic.List<Preset> { mine });
+
+        var loaded = PresetLibrary.LoadUser(path);
+
+        Assert.Single(loaded);
+        Assert.Equal(@"E:\Water\b477468df2355669d2ea2f66f21a8e8e.gif", loaded[0].Tx!.Image);
+        Assert.Equal(@"E:\Water\pug-dance.gif", loaded[0].Fx!.Image);
+        Directory.Delete(Path.GetDirectoryName(path)!, true);
+    }
+
+    [Fact]
     public void FromIdCoolingThemes_MapsTheRoundLcdTheme()
     {
         var dir = Path.Combine(Path.GetTempPath(), "pk_idc_" + Guid.NewGuid().ToString("N"));
