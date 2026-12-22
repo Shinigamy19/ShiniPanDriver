@@ -141,3 +141,5 @@ Test runner: dotnet test (xUnit) + manual hardware verification via elevated pro
 
 - T51 | S4 | inline | DONE: the water panel did not come back from suspend (a dead HID handle was reused). On display-on every blanked panel is now closed and reopened, and Open re-initializes the FX (DIS + brightness) even when reusing a session. Fx360Backend also reports write faults (new IDetectsFaults) so the runner reopens it even without a display event. 67 xUnit tests. Commit 63e578e.
 
+- T52 | S4 | inline | DONE: the preset preview could stay without its background forever: GetPreviewBackground cached the key even when the load failed (e.g. the E: drive asleep), so the orange fallback stuck. A null cached result is now retried and a missing file clears the key. Verified the saved user preset keeps both backgrounds (presets.json + a render bench with 0 fallback pixels). 68 xUnit tests. Commit 437e139.
+
