@@ -522,7 +522,12 @@ public class ConfigForm : Form
         AddRightLabel("Brillo:", 12, y);
         _brightness = new TrackBar { Location = new Point(130, y - 6), Size = new Size(200, 30), Minimum = 0, Maximum = 100, Value = Math.Max(0, Math.Min(100, s.Brightness)), TickStyle = TickStyle.None };
         _brightnessValue = new Label { Text = s.Brightness.ToString(), Location = new Point(340, y + 2), Size = new Size(50, 20), ForeColor = Color.White };
-        _brightness.ValueChanged += (_, _) => { s.Brightness = _brightness.Value; if (_brightnessValue != null) _brightnessValue.Text = _brightness.Value.ToString(); };
+        _brightness.ValueChanged += (_, _) =>
+        {
+            s.Brightness = _brightness.Value;
+            if (_brightnessValue != null) _brightnessValue.Text = _brightness.Value.ToString();
+            UpdatePreview(); // pushes the change to the running panels
+        };
         _rightPanel.Controls.AddRange(new Control[] { _brightness, _brightnessValue });
         y += 44;
 
