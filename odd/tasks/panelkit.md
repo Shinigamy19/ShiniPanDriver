@@ -143,3 +143,5 @@ Test runner: dotnet test (xUnit) + manual hardware verification via elevated pro
 
 - T52 | S4 | inline | DONE: the preset preview could stay without its background forever: GetPreviewBackground cached the key even when the load failed (e.g. the E: drive asleep), so the orange fallback stuck. A null cached result is now retried and a missing file clears the key. Verified the saved user preset keeps both backgrounds (presets.json + a render bench with 0 fallback pixels). 68 xUnit tests. Commit 437e139.
 
+- T53 | S4 | inline | DONE: the brightness slider did not reach the panels - its ValueChanged only updated the model, while the live push happens in UpdatePreview(), which every other control calls. The handler now calls UpdatePreview(). Harness BRIGHTNESS TEST PASS (slider 90 pushed live); 68 xUnit tests. Commit 9fef6f6.
+
